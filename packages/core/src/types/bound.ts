@@ -1,6 +1,6 @@
 import type { IsConcrete, Space } from './syntax.js';
 
-import type { CheckedQuery, CheckedRegistryDefinition, Collection, QueryArguments, QueryParameters, QueryResult } from './types.js';
+import type { CheckedQuery, CheckedRegistryDefinition, Collection, QueryArguments, QueryParameters, QueryResult } from './query.js';
 
 export type QueryStart = 'where' | 'all' | 'first' | 'any' | 'none';
 type TrimStart<Text extends string> = Text extends `${Space}${infer Rest}` ? TrimStart<Rest> : Text;

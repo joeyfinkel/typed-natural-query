@@ -1,8 +1,8 @@
-import { QuerySyntaxError } from './errors.js';
+import { QuerySyntaxError } from '../errors.js';
 
 import { operators, operandType, type PrimitiveValue, type RuntimeOperator } from './operators.js';
 
-import type { RegisteredSource } from './registry.js';
+import type { RegisteredSource } from '../query/registry.js';
 
 import { tokenize, type Token } from './tokenize.js';
 

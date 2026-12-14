@@ -1,4 +1,4 @@
-import { QueryEvaluationError, QueryRegistrationError } from './errors.js';
+import { QueryEvaluationError, QueryRegistrationError } from '../errors.js';
 
 export interface RegisteredSource {
   name: string;

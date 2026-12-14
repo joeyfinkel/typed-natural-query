@@ -1,18 +1,18 @@
 import { bindSource } from './bind.js';
 
-import type { BoundQuery, QueryRegistry } from './bound-types.js';
+import type { BoundQuery, QueryRegistry } from '../types/bound.js';
 
-import { QueryRegistrationError } from './errors.js';
+import { QueryRegistrationError } from '../errors.js';
 
 import { registerSources } from './registry.js';
 
-import { executeQuery } from './execute.js';
+import { executeQuery } from '../runtime/execute.js';
 
-import { parseQuery } from './parse.js';
+import { parseQuery } from '../runtime/parse.js';
 
-import { QuerySyntaxError } from './errors.js';
+import { QuerySyntaxError } from '../errors.js';
 
-import type { CheckedRegistration, CheckedRegistryDefinition, Collection, CollectionItem } from './types.js';
+import type { CheckedRegistration, CheckedRegistryDefinition, Collection, CollectionItem } from '../types/query.js';
 
 /** Bind a direct array or getter without registering predicate names. */
 export function createQuery<const Source extends Collection>(collection: Source, options?: undefined): BoundQuery<{ collection: Source }>;

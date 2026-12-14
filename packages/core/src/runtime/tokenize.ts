@@ -1,4 +1,4 @@
-import { QuerySyntaxError } from './errors.js';
+import { QuerySyntaxError } from '../errors.js';
 
 export interface Token {
   text: string;

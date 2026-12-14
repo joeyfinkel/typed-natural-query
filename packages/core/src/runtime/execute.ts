@@ -1,4 +1,4 @@
-import { QueryEvaluationError, QueryParameterError } from './errors.js';
+import { QueryEvaluationError, QueryParameterError } from '../errors.js';
 
 import { compare, isPrimitive, operandType } from './operators.js';
 

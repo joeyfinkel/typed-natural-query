@@ -1,6 +1,6 @@
-export { createQuery } from './create-query.js';
+export { createQuery } from './query/create.js';
 export { QueryError, QueryEvaluationError, QueryParameterError, QueryRegistrationError, QuerySyntaxError } from './errors.js';
-export type { Collection, CollectionItem } from './types.js';
+export type { Collection, CollectionItem } from './types/query.js';
 export type {
   BoundQuery,
   ContextQuery,
@@ -9,4 +9,4 @@ export type {
   BoundParameters as QueryParameters,
   BoundResult as QueryResult,
   QueryStart as QueryExpression,
-} from './bound-types.js';
+} from './types/bound.js';

@@ -1,12 +1,12 @@
 import { QuerySyntaxError } from '../../src/errors.js';
 
-import { registerSources } from '../../src/registry.js';
+import { registerSources } from '../../src/query/registry.js';
 
-import { executeQuery } from '../../src/execute.js';
+import { executeQuery } from '../../src/runtime/execute.js';
 
-import { parseQuery } from '../../src/parse.js';
+import { parseQuery } from '../../src/runtime/parse.js';
 
-import type { CheckedQuery, CheckedRegistration, Collection, CollectionItem, QueryArguments, QueryResult } from '../../src/types.js';
+import type { CheckedQuery, CheckedRegistration, Collection, CollectionItem, QueryArguments, QueryResult } from '../../src/types/query.js';
 
 /** Named protocol fixture for regression-testing the shared parser and type engine. Not a public API. */
 export function createContextQuery<

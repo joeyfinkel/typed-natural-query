@@ -1,4 +1,4 @@
-import type { Conditions, Suggest, Valid } from './condition-types.js';
+import type { Conditions, Suggest, Valid } from './conditions.js';
 
 import type { ConcreteKeys, IsConcrete, Tokens } from './syntax.js';
 

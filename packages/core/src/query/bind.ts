@@ -1,12 +1,12 @@
-import { executeQuery } from './execute.js';
+import { executeQuery } from '../runtime/execute.js';
 
-import { QuerySyntaxError } from './errors.js';
+import { QuerySyntaxError } from '../errors.js';
 
-import { parseQuery } from './parse.js';
+import { parseQuery } from '../runtime/parse.js';
 
 import type { RegisteredSource } from './registry.js';
 
-import { tokenize } from './tokenize.js';
+import { tokenize } from '../runtime/tokenize.js';
 
 /** Maps the public source-free grammar to the shared parser without rebuilding operands. */
 export function bindSource(source: RegisteredSource) {

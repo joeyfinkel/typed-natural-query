@@ -1,4 +1,4 @@
-import type { Operand, OperandSuggestions, Operator } from './operator-types.js';
+import type { Operand, OperandSuggestions, Operator } from './operators.js';
 
 import type { IsIdentifier, IsNumber, Literal, Reserved, Tokens } from './syntax.js';
 
