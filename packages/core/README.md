@@ -53,6 +53,8 @@ queries.people('first where id is $id', { id: 1 });
 
 Registry keys are singular. Accessors default to the key followed by `s`; literal `plural` overrides handle irregular or invariant names. Source configurations infer predicate item types from their sibling collection. The registry itself is not callable. An object whose top-level `collection` property is an array or getter uses the single-source configuration form.
 
+Only guaranteed names are exposed: optional direct-source extras do not add predicate vocabulary, and a conditional source definition with different effective plurals must be narrowed before selecting its accessor. Configured sources can use inherited collection getters. Sources are dense arrays of TypeScript objects, including array or callable rows; sparse arrays and primitive rows fail evaluation consistently.
+
 Unfiltered expressions are `all`, `first`, `any`, and `none`. An explicit `all where ...` is also accepted. Empty input and unfinished conditions are editing states, not executable queries. The earlier `parts where ...` and `first part where ...` strings are no longer public syntax.
 
 Use registered extras, `not` before an extra, field comparisons, and `and` conjunctions. An extra can share a field name: its bare name selects the extra, while a following operator selects the field comparison.

@@ -1,6 +1,6 @@
 import type { IsConcrete, Space } from './syntax.js';
 
-import type { CheckedQuery, Collection, QueryArguments, QueryParameters, QueryResult } from './types.js';
+import type { CheckedQuery, CheckedRegistryDefinition, Collection, QueryArguments, QueryParameters, QueryResult } from './types.js';
 
 export type QueryStart = 'where' | 'all' | 'first' | 'any' | 'none';
 type TrimStart<Text extends string> = Text extends `${Space}${infer Rest}` ? TrimStart<Rest> : Text;
@@ -76,7 +76,9 @@ type Plural<Definition, Name extends string> = Definition extends Collection
     ? Plural
     : `${Name}s`;
 export type QueryRegistry<Definitions> = {
-  [Name in Extract<keyof Definitions, string> as IsConcrete<Name> extends true ? Plural<Definitions[Name], Name> : never]: BoundQuery<
-    Definitions[Name]
-  >;
+  [Name in Extract<keyof Definitions, string> as IsConcrete<Name> extends true
+    ? [CheckedRegistryDefinition<Definitions[Name], Name>] extends [never]
+      ? never
+      : Plural<Definitions[Name], Name>
+    : never]: BoundQuery<Definitions[Name]>;
 };

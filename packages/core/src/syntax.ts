@@ -1,3 +1,5 @@
+import type { NormalizeNumber } from './number-text.js';
+
 export type Space = ' ' | '\t' | '\n' | '\r';
 /** Index-signature patterns admit an empty record; concrete literal keys require their property. */
 export type IsConcrete<Text extends string> = Text extends unknown ? ({} extends Record<Text, unknown> ? false : true) : never;
@@ -94,16 +96,6 @@ type UnsignedNumber<Text extends string> = Text extends `${infer Whole}.${infer 
     : false
   : Integer<Text>;
 export type IsNumber<Text extends string> = Text extends `-${infer Rest}` ? UnsignedNumber<Rest> : UnsignedNumber<Text>;
-
-type TrimZeroes<Text extends string> = Text extends `${infer Rest}0` ? TrimZeroes<Rest> : Text;
-type NormalizeDecimal<Text extends string> = Text extends `${infer Whole}.${infer Fraction}`
-  ? TrimZeroes<Fraction> extends infer Digits extends string
-    ? Digits extends ''
-      ? Whole
-      : `${Whole}.${Digits}`
-    : never
-  : Text;
-type NormalizeNumber<Text extends string> = NormalizeDecimal<Text> extends '-0' ? '0' : NormalizeDecimal<Text>;
 
 export type Reserved =
   | 'where'

@@ -1,6 +1,8 @@
 import type { Operand, OperandSuggestions, Operator } from './operator-types.js';
 
-import type { IsIdentifier, Literal, Reserved, Tokens } from './syntax.js';
+import type { IsIdentifier, IsNumber, Literal, Reserved, Tokens } from './syntax.js';
+
+import type { DecimalNumber, NormalizeNumber } from './number-text.js';
 
 export type Valid<Parameters> = { valid: true; parameters: Parameters };
 export type Suggest<Text extends string> = { suggestion: Text };
@@ -20,6 +22,15 @@ type HasConflict<Parameters> = true extends {
 }[keyof Parameters]
   ? true
   : false;
+
+type MatchesLiteral<Text extends string, Expected> =
+  Literal<Text> extends Expected
+    ? true
+    : IsNumber<Text> extends true
+      ? NormalizeNumber<Text> extends DecimalNumber<Extract<Expected, number>>
+        ? true
+        : false
+      : false;
 
 type Continue<Item, Extras extends string, Rest extends string[], Prefix extends string, Parameters> =
   HasConflict<Parameters> extends true
@@ -49,7 +60,7 @@ type ReadOperand<Item, Extras extends string, Expected, Rest extends string[], P
         ? Tail extends []
           ? Suggest<`${Prefix}${OperandSuggestions<Expected>}`>
           : never
-        : Literal<Head> extends Expected
+        : MatchesLiteral<Head, Expected> extends true
           ? Continue<Item, Extras, Tail, `${Prefix}${Head} `, Parameters>
           : Tail extends []
             ? Suggest<`${Prefix}${OperandSuggestions<Expected>}`>

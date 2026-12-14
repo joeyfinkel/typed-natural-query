@@ -6,13 +6,19 @@ import { QueryRegistrationError } from './errors.js';
 
 import { registerSources } from './registry.js';
 
-import type { CheckedRegistration, Collection, CollectionItem } from './types.js';
+import type { CheckedRegistration, CheckedRegistryDefinition, Collection, CollectionItem } from './types.js';
 
 /** Bind a direct array or getter, with optional collection-specific vocabulary. */
-export function createQuery<const Source extends Collection, const Extras extends Record<string, unknown> = {}>(
+export function createQuery<
+  const Source extends Collection,
+  const Extras extends Record<string, unknown> = {},
+  const Options extends { extras?: unknown } = {},
+>(
   collection: Source,
-  options?: { extras?: { [Name in keyof Extras]: (item: CollectionItem<Source>) => boolean } },
-): BoundQuery<{ collection: Source; extras: Extras }>;
+  options?: { extras?: { [Name in keyof Extras]: (item: CollectionItem<Source>) => boolean } } & {
+    [Key in keyof Options]: Key extends 'extras' ? Options[Key] : never;
+  },
+): BoundQuery<{ collection: Source } & Options>;
 
 /** Bind one configured collection, inferring extras from the sibling collection. */
 export function createQuery<const Source extends Collection, const Definition extends { collection: Collection }>(
@@ -35,7 +41,11 @@ export function createQuery<
           plural?: string;
           extras?: Record<string, (item: CollectionItem<Sources[Name]>) => boolean>;
         };
-  } & { [Name in keyof Context]: Context[Name] & CheckedRegistration<Context[Name]> },
+  } & {
+    [Name in keyof Context]: Context[Name] &
+      CheckedRegistration<Context[Name]> &
+      CheckedRegistryDefinition<NoInfer<Context[Name]>, Extract<Name, string>>;
+  },
 ): QueryRegistry<Context>;
 
 export function createQuery(input: unknown, options?: unknown): unknown {
@@ -65,7 +75,7 @@ export function createQuery(input: unknown, options?: unknown): unknown {
     });
   }
 
-  if (typeof input === 'object' && input !== null && Object.hasOwn(input, 'collection')) {
+  if (typeof input === 'object' && input !== null && 'collection' in input) {
     const collection: unknown = Reflect.get(input, 'collection');
 
     if (Array.isArray(collection) || typeof collection === 'function') {

@@ -1,5 +1,7 @@
 import type { Literal } from './syntax.js';
 
+import type { DecimalNumber } from './number-text.js';
+
 export type Primitive = string | number | boolean;
 type Usable<Value> = 0 extends 1 & Value ? never : unknown extends Value ? never : NonNullable<Value>;
 type ValueOperators<Value> = [Usable<Value>] extends [never]
@@ -11,7 +13,16 @@ type ValueOperators<Value> = [Usable<Value>] extends [never]
         | ([Usable<Value>] extends [string] ? 'contains' | 'starts with' | 'ends with' : never)
         | ([Usable<Value>] extends [number] ? 'is greater than' | 'is less than' | 'is at least' | 'is at most' : never)
     : [Usable<Value>] extends [readonly unknown[]]
-      ? 'is empty' | 'is not empty' | ([Usable<Value>] extends [readonly Primitive[]] ? 'contains' | 'does not contain' : never)
+      ?
+          | 'is empty'
+          | 'is not empty'
+          | ([Usable<Value>] extends [readonly Primitive[]]
+              ? Usable<Value> extends readonly (infer Item)[]
+                ? [Item] extends [never]
+                  ? never
+                  : 'contains' | 'does not contain'
+                : never
+              : never)
       : never;
 
 export type Operator<Value> =
@@ -51,4 +62,4 @@ export type OperandSuggestions<Value> =
   | '$'
   | (Value extends string ? (string extends Value ? '""' | "''" : StringSuggestion<Value>) : never)
   | (Value extends boolean ? `${Value}` : never)
-  | (Value extends number ? `${Value}` : never);
+  | (Value extends number ? DecimalNumber<Value> : never);

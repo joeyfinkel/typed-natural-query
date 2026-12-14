@@ -19,6 +19,26 @@ type Plural<Context, Name extends Subject<Context>> = Context[Name] extends Coll
     : `${Name}s`;
 type Extras<Definition> = Definition extends { extras: infer Predicates } ? ConcreteKeys<Extract<keyof Predicates, string>> : never;
 
+type InvalidDefinition<Definition> = Definition extends Collection
+  ? never
+  : 'plural' extends keyof Definition
+    ? Definition extends { plural: infer Name extends string }
+      ? true extends IsUnion<Name>
+        ? Definition
+        : IsConcrete<Name> extends true
+          ? never
+          : Definition
+      : Definition
+    : never;
+
+type EffectivePlural<Definition, Name extends string> = Definition extends unknown
+  ? Definition extends Collection
+    ? `${Name}s`
+    : Definition extends { plural: infer Plural extends string }
+      ? Plural
+      : `${Name}s`
+  : never;
+
 export type CheckedRegistration<Definition> = Definition extends Collection
   ? unknown
   : 'plural' extends keyof Definition
@@ -30,6 +50,18 @@ export type CheckedRegistration<Definition> = Definition extends Collection
           : never
       : never
     : unknown;
+
+export type CheckedRegistryDefinition<Definition, Name extends string> = string extends Name
+  ? unknown
+  : [InvalidDefinition<Definition>] extends [never]
+    ? true extends IsUnion<EffectivePlural<Definition, Name>>
+      ? never
+      : Name extends 'collection'
+        ? [Extract<Definition, Collection>] extends [never]
+          ? unknown
+          : never
+        : unknown
+    : never;
 
 /** Finite subject/operation headers. CheckedQuery validates the supplied filter expression lazily. */
 export type QueryExpression<Context> = {

@@ -23,8 +23,16 @@ function readCollection(source: unknown, subject: string): readonly object[] {
   try {
     const items: unknown = typeof source === 'function' ? source() : source;
 
-    if (!Array.isArray(items) || items.some((item: unknown) => !isObject(item))) {
-      throw new TypeError('Expected an array of records.');
+    if (!Array.isArray(items)) {
+      throw new TypeError('Expected an array of objects.');
+    }
+
+    for (let index = 0; index < items.length; index++) {
+      const item: unknown = items[index];
+
+      if (!Object.hasOwn(items, index) || !((typeof item === 'object' && item !== null) || typeof item === 'function')) {
+        throw new TypeError('Expected a dense array of objects.');
+      }
     }
 
     return items;
