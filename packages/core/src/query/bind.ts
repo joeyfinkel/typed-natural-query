@@ -8,9 +8,20 @@ import type { RegisteredSource } from './registry.js';
 
 import { tokenize } from '../runtime/tokenize.js';
 
-/** Maps the public source-free grammar to the shared parser without rebuilding operands. */
-export function bindSource(source: RegisteredSource, cache = new Map<string, Omit<ParsedQuery, 'source'>>()) {
-  function query(expression: unknown, ...args: unknown[]): unknown {
+/** Owns a collection binding and evaluates source-free query expressions. */
+class QueryBinding {
+  readonly #source: RegisteredSource;
+  readonly #cache: Map<string, Omit<ParsedQuery, 'source'>>;
+
+  constructor(source: RegisteredSource, cache: Map<string, Omit<ParsedQuery, 'source'>>) {
+    this.#source = source;
+    this.#cache = cache;
+  }
+
+  execute(expression: unknown, ...args: unknown[]): unknown {
+    const source = this.#source;
+    const cache = this.#cache;
+
     if (typeof expression !== 'string') {
       throw new QuerySyntaxError({ expression, reason: 'Expected a query string.' });
     }
@@ -73,6 +84,11 @@ export function bindSource(source: RegisteredSource, cache = new Map<string, Omi
       throw error;
     }
   }
+}
 
-  return query;
+/** Maps the public source-free grammar to the shared parser without rebuilding operands. */
+export function bindSource(source: RegisteredSource, cache = new Map<string, Omit<ParsedQuery, 'source'>>()) {
+  const binding = new QueryBinding(source, cache);
+
+  return binding.execute.bind(binding);
 }

@@ -6,11 +6,7 @@ import { QueryRegistrationError } from '../errors.js';
 
 import { registerSources } from './registry.js';
 
-import { executeQuery } from '../runtime/execute.js';
-
-import { parseQuery, type ParsedQuery } from '../runtime/parse.js';
-
-import { QuerySyntaxError } from '../errors.js';
+import { QueryContext } from './context.js';
 
 import type { CheckedRegistration, CheckedRegistryDefinition, Collection, CollectionItem } from '../types/query.js';
 
@@ -99,27 +95,5 @@ export function createQuery(input: unknown, options?: unknown): unknown {
     }
   }
 
-  const sources = registerSources(input);
-  const cache = new Map<string, ParsedQuery>();
-
-  function query(expression: unknown, ...args: unknown[]) {
-    if (typeof expression !== 'string') {
-      throw new QuerySyntaxError({ expression, reason: 'Expected a query string.' });
-    }
-
-    let parsed = cache.get(expression);
-
-    if (!parsed) {
-      parsed = parseQuery(expression, sources);
-      cache.set(expression, parsed);
-    }
-
-    return executeQuery(parsed, args);
-  }
-
-  for (const source of sources) {
-    Object.defineProperty(query, source.plural, { value: bindSource(source), enumerable: true });
-  }
-
-  return query;
+  return new QueryContext(input).bind();
 }

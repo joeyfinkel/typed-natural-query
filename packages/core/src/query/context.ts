@@ -1,0 +1,44 @@
+import { QuerySyntaxError } from '../errors.js';
+
+import { executeQuery } from '../runtime/execute.js';
+
+import { parseQuery, type ParsedQuery } from '../runtime/parse.js';
+
+import { bindSource } from './bind.js';
+
+import { registerSources, type RegisteredSource } from './registry.js';
+
+/** Owns registered sources and the cache for queries with explicit subjects. */
+export class QueryContext {
+  readonly #sources: RegisteredSource[];
+  readonly #cache = new Map<string, ParsedQuery>();
+
+  constructor(context: unknown) {
+    this.#sources = registerSources(context);
+  }
+
+  bind() {
+    const query = this.execute.bind(this);
+
+    for (const source of this.#sources) {
+      Object.defineProperty(query, source.plural, { value: bindSource(source), enumerable: true });
+    }
+
+    return query;
+  }
+
+  private execute(expression: unknown, ...args: unknown[]) {
+    if (typeof expression !== 'string') {
+      throw new QuerySyntaxError({ expression, reason: 'Expected a query string.' });
+    }
+
+    let parsed = this.#cache.get(expression);
+
+    if (!parsed) {
+      parsed = parseQuery(expression, this.#sources);
+      this.#cache.set(expression, parsed);
+    }
+
+    return executeQuery(parsed, args);
+  }
+}
