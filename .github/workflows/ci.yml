@@ -40,7 +40,9 @@ jobs:
       - name: Check formatting
         run: vp run format:check
       - name: Test release and archive validation
-        run: npm run test:ci
+        run: |
+          pnpm exec changeset status
+          npm run test:ci
       - name: Typecheck, test, and build affected packages
         env:
           # A pull request compares with its base; a default-branch push compares with its previous commit.
