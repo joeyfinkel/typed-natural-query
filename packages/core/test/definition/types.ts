@@ -1,4 +1,4 @@
-import { createQuery, defineQuery } from '../src/index.js';
+import { createQuery, defineQuery } from '../../src/index.js';
 
 interface Item {
   state: 'ready';

@@ -1,6 +1,6 @@
 import { expectTypeOf } from 'vite-plus/test';
 
-import { createQuery } from '../src/index.js';
+import { createQuery } from '../../src/index.js';
 
 interface Part {
   id: number;

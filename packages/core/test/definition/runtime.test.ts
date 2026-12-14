@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vite-plus/test';
 
-import { defineQuery, QueryEvaluationError, QueryParameterError, QueryRegistrationError, QuerySyntaxError } from '../src/index.js';
+import { defineQuery, QueryEvaluationError, QueryParameterError, QueryRegistrationError, QuerySyntaxError } from '../../src/index.js';
 
 interface Part {
   id: number;

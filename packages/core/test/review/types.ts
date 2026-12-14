@@ -1,10 +1,10 @@
 import { expectTypeOf } from 'vite-plus/test';
 
-import { createContextQuery as createQuery } from './helpers/context-query.js';
+import { createContextQuery as createQuery } from '../helpers/context-query.js';
 
-import type { CheckedQuery, QueryParameters, QueryResult } from '../src/types/query.js';
+import type { CheckedQuery, QueryParameters, QueryResult } from '../../src/types/query.js';
 
-import type { IsConcrete } from '../src/types/syntax.js';
+import type { IsConcrete } from '../../src/types/syntax.js';
 
 interface Item {
   id: number;

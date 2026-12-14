@@ -2,7 +2,7 @@ import ts from 'typescript';
 
 import { expect, it } from 'vite-plus/test';
 
-import { createService, fixturePath } from './helpers/language-service.js';
+import { createService, fixturePath } from '../helpers/language-service.js';
 
 it('suggests definition fields and extras inside a generic function', () => {
   const text = `
