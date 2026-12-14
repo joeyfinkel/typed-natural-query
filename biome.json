@@ -10,7 +10,19 @@
       "!package-lock.json",
       "!yarn.lock",
       "!bun.lock",
-      "!**/dist"
+      "!**/dist",
+      "!.docs-workspace",
+      "!packages/site/docs/v0/reference.md",
+      "!packages/site/src/routeTree.gen.ts",
+      "!packages/site/src/generated",
+      "!**/.output",
+      "!**/.nitro",
+      "!**/.source",
+      "!**/.tanstack",
+      "!**/test-results",
+      "!**/playwright-report",
+      "!**/.wrangler",
+      "!packages/site/worker-configuration.d.ts"
     ]
   },
   "formatter": {
@@ -22,6 +34,11 @@
   "javascript": {
     "formatter": {
       "quoteStyle": "single"
+    }
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
     }
   }
 }

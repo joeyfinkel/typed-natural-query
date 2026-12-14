@@ -15,6 +15,12 @@
       "kind": "library",
       "template": "typescript-library",
       "options": {}
+    },
+    {
+      "path": "packages/site",
+      "kind": "library",
+      "template": "typescript-library",
+      "options": {}
     }
   ],
   "addons": [],
@@ -438,6 +444,55 @@
         "type": "project"
       },
       "sha256": "91d37d459ec56008eac991bf562aff221f47196a4f0a9b07da74dbf43f8756a6"
+    },
+    {
+      "path": "packages/site/README.md",
+      "owner": {
+        "type": "project"
+      },
+      "sha256": "f4a121f8e6dd36315cdb20074efd37dbe3fa38cc0aed7b24bc45148e21332814"
+    },
+    {
+      "path": "packages/site/package.json",
+      "owner": {
+        "type": "project"
+      },
+      "sha256": "f9618505fbfd5df55788d26e409a44e328db172c11de352ed6c48812fcb8000a"
+    },
+    {
+      "path": "packages/site/src/index.ts",
+      "owner": {
+        "type": "project"
+      },
+      "sha256": "09c7eb849329e979c80fc8542b5e95b7a70e97f418941d4be778a9cc0b19b437"
+    },
+    {
+      "path": "packages/site/test/index.test.ts",
+      "owner": {
+        "type": "project"
+      },
+      "sha256": "3259b4803efa4adc0c6decb431a2906d81758ce73944ad39314412bbbafb10ff"
+    },
+    {
+      "path": "packages/site/tsconfig.build.json",
+      "owner": {
+        "type": "project"
+      },
+      "sha256": "e947d49ae12b61b8cbf0cdb3f02fed4dc6f1fc5e7d5b1dc063b61debeec9ede2"
+    },
+    {
+      "path": "packages/site/tsconfig.json",
+      "owner": {
+        "type": "project"
+      },
+      "sha256": "7958e363123925bb38d87d28b802141910d02b6cc4bcb1153cbb11807b195a94"
+    },
+    {
+      "path": "packages/site/vite.config.ts",
+      "owner": {
+        "type": "project"
+      },
+      "sha256": "4adf474853588db54815802433e6c6fb163ee36f8e6b3986613145e96c821dcd"
     },
     {
       "path": "pnpm-workspace.yaml",

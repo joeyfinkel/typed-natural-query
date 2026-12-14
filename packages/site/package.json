@@ -1,0 +1,52 @@
+{
+  "name": "typed-natural-query-site",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "docs:generate": "node scripts/generate-reference.mjs && node scripts/compile-docs.mjs",
+    "docs:check": "node scripts/check-docs.mjs",
+    "build": "vp run site-build",
+    "preview": "vite preview --host 127.0.0.1",
+    "typecheck": "vp run site-typecheck",
+    "predev": "pnpm --filter typed-natural-query exec vp pack && pnpm docs:generate",
+    "test": "vp run site-test",
+    "start": "vite preview --host 127.0.0.1",
+    "test:browser": "playwright test",
+    "deploy": "pnpm build && wrangler deploy",
+    "deploy:check": "wrangler deploy --dry-run",
+    "cf-typegen": "wrangler types"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.72.2",
+    "@playwright/test": "^1.66.0",
+    "@shikijs/twoslash": "1.29.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/markdown-it": "^14.2.0",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "gray-matter": "^4.0.3",
+    "markdown-it": "^15.0.3",
+    "shiki": "1.29.2",
+    "tailwindcss": "^4.3.5",
+    "typedoc": "^0.28.20",
+    "typedoc-plugin-markdown": "^4.14.1",
+    "typescript": "^6.0.3",
+    "wrangler": "^4.173.1"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/space-grotesk": "^5.3.1",
+    "@tanstack/react-router": "^1.171.0",
+    "@tanstack/react-start": "^1.170.1",
+    "clsx": "^2.1.1",
+    "fumadocs-core": "^16.20.5",
+    "fumadocs-ui": "npm:@fumadocs/base-ui@^16.20.5",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typed-natural-query": "workspace:*"
+  }
+}

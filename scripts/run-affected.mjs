@@ -11,7 +11,7 @@ const tasks = process.argv.slice(2);
 const base = process.env.BASE_SHA ?? '';
 
 // Files that no task reads.
-const inertPatterns = [/\.md$/, /^\.agents\//, /^\.claude\//, /^jfdevelops\.json$/];
+const inertPatterns = [/^(?!packages\/site\/docs\/).*\.md$/, /^\.agents\//, /^\.claude\//, /^jfdevelops\.json$/];
 
 function readChangedFiles() {
   // GitHub reports an all-zero commit before the first push of a branch.

@@ -1,0 +1,16 @@
+{
+  "entryPoints": ["../core/src/index.ts"],
+  "tsconfig": "../core/tsconfig.json",
+  "plugin": ["typedoc-plugin-markdown"],
+  "out": "docs/v0",
+  "entryFileName": "reference.md",
+  "outputFileStrategy": "modules",
+  "membersWithOwnFile": [],
+  "readme": "none",
+  "disableSources": true,
+  "hidePageHeader": true,
+  "hideBreadcrumbs": true,
+  "useCodeBlocks": true,
+  "hidePageTitle": true,
+  "cleanOutputDir": false
+}

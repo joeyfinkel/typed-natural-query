@@ -5,6 +5,7 @@
   "type": "module",
   "packageManager": "pnpm@10.12.1",
   "scripts": {
+    "dev": "pnpm --filter typed-natural-query-site dev",
     "changeset": "changeset",
     "release": "node scripts/publish.mjs",
     "version-packages": "changeset version && pnpm install --lockfile-only && biome format --write .changeset package.json packages/core/package.json pnpm-lock.yaml",
@@ -14,7 +15,8 @@
     "test:ci": "node --test scripts/*.test.mjs",
     "check:package": "node scripts/check-package.mjs",
     "format": "biome format --write . && eslint --fix .",
-    "format:check": "biome format . && eslint ."
+    "format:check": "biome format . && eslint .",
+    "deploy:site": "pnpm --filter typed-natural-query-site deploy"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.4",
@@ -25,6 +27,7 @@
     "eslint": "^10.14.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.72.1",
+    "vite": "^8.4.3",
     "vite-plus": "^1.5.0"
   }
 }
