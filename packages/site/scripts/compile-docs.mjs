@@ -89,5 +89,6 @@ for (const name of readdirSync('docs/v0').filter((name) => name.endsWith('.md'))
 pages.sort((left, right) => left.order - right.order);
 mkdirSync('src/generated', { recursive: true });
 writeFileSync('src/generated/docs.json', JSON.stringify(pages));
+writeFileSync('src/generated/navigation.json', JSON.stringify(pages.map(({ slug, title }) => ({ slug, title }))));
 highlighter.dispose();
 console.log(`Compiled ${pages.length} documentation pages with checked Twoslash hover types.`);

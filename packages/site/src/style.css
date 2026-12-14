@@ -8,6 +8,8 @@
 @source "../node_modules/fumadocs-ui/dist/**/*.js";
 
 :root {
+  --logo-surface: #c5f277;
+  --logo-ink: #15231a;
   --font-body: "DM Sans Variable", sans-serif;
   --font-sans: var(--font-body);
   --font-heading: "Space Grotesk Variable", sans-serif;
@@ -33,6 +35,10 @@
   --code-border: #354630;
   --twoslash-popup-bg: #1d2a1e;
   --twoslash-popup-color: #e9ede4;
+}
+.brand-mark {
+  color: var(--logo-ink);
+  flex-shrink: 0;
 }
 .dark {
   --color-fd-background: #131c15;
@@ -352,5 +358,137 @@ html {
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+}
+.site-menu-trigger {
+  display: none;
+}
+.site-menu {
+  inset: 0;
+  margin: 0 0 0 auto;
+  width: 340px;
+  max-width: calc(100vw - 24px);
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid #34482c;
+  background: #131c15;
+  color: #e9ede4;
+  font-family: var(--font-body);
+}
+.site-menu::backdrop {
+  background: #050a07aa;
+  backdrop-filter: blur(5px);
+}
+.site-menu-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 20px;
+}
+.site-menu-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 24px;
+}
+.site-menu-heading h2 {
+  font-family: var(--font-heading);
+  font-size: 22px;
+  letter-spacing: -0.04em;
+}
+.site-menu-heading button,
+.site-menu-trigger {
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid #34482c;
+  border-radius: 9px;
+  color: #c5f277;
+}
+.site-menu-heading button {
+  display: grid;
+}
+.site-menu nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: stretch;
+}
+.site-menu nav a {
+  display: block;
+  padding: 12px;
+  border-radius: 7px;
+  color: #b4c1aa;
+  font-size: 14px;
+}
+.site-menu nav a:hover,
+.site-menu nav a.active {
+  background: #26351f;
+  color: #c5f277;
+  text-decoration: none;
+}
+.site-menu-section {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 28px 12px 12px;
+  padding-top: 24px;
+  border-top: 1px solid #34482c;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: #839f70;
+}
+.site-menu-section span {
+  color: #c5f277;
+  font-family: var(--font-mono);
+  letter-spacing: 0;
+}
+html:has(.site-menu[open]) {
+  overflow: hidden;
+}
+.docs-mobile-tools {
+  display: none;
+}
+@media (max-width: 767px) {
+  :root {
+    --site-header-height: 64px;
+  }
+  .site-header {
+    flex-wrap: nowrap;
+    padding: 0 16px;
+  }
+  .site-header .desktop-navigation {
+    display: none;
+  }
+  .site-menu-trigger {
+    display: grid;
+  }
+  .site-menu {
+    overscroll-behavior: contain;
+  }
+  .docs-shell #fd-spacious-layout {
+    --fd-header-height: 44px;
+  }
+  .docs-mobile-tools {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 16px;
+    position: sticky;
+    top: var(--site-header-height);
+    z-index: 30;
+    height: var(--fd-header-height);
+    background: var(--color-fd-card);
+    grid-area: header;
+  }
+  .docs-mobile-tools > button {
+    padding: 8px;
+  }
+}
+@media (min-width: 768px) {
+  .site-menu[open] {
+    display: none;
   }
 }

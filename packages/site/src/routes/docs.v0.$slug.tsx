@@ -12,6 +12,8 @@ import { DocsSearch } from './-components/docs-search';
 
 import { DocContent } from './-components/doc-content';
 
+import { DocsMobileHeader } from './-components/docs-mobile-header';
+
 import { pageHead } from '../lib/seo';
 
 export const Route = createFileRoute('/docs/v0/$slug')({
@@ -73,6 +75,7 @@ function Documentation() {
       <div className="docs-shell">
         <DocsLayout
           tree={tree}
+          slots={{ header: DocsMobileHeader }}
           nav={{
             title: (
               <span className="docs-label">

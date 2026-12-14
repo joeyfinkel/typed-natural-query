@@ -54,8 +54,12 @@ test('Spacious navigation works on a narrow screen', async ({ page }) => {
   await page.goto('/docs/v0/getting-started');
   await page.waitForLoadState('networkidle');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your first query');
-  await page.getByRole('button', { name: 'Open Sidebar', exact: true }).click();
-  await page.getByRole('complementary').getByRole('link', { name: 'See the type safety', exact: true }).click();
+  await page.getByRole('button', { name: 'Open navigation', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Navigation', exact: true })
+    .getByRole('link', { name: 'See the type safety', exact: true })
+    .click();
+  await expect(page.getByRole('dialog', { name: 'Navigation', exact: true })).not.toBeVisible();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('See the type safety');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
@@ -126,8 +130,60 @@ test('mobile demo preserves a chosen step while scrolling to the result', async 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await page.waitForLoadState('networkidle');
-  await page.getByRole('button', { name: 'Show this step' }).first().click();
+  await page.getByRole('button', { name: 'Go to step 1' }).click();
   await page.locator('.collection-heading').scrollIntoViewIfNeeded();
   await expect(page.locator('.collection-heading')).toContainText('4 / 4 matching');
   await expect(page.locator('.demo-code')).toContainText("query('all')");
+});
+
+test('one mobile drawer navigates between the homepage and documentation', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  const trigger = page.getByRole('button', { name: 'Open navigation', exact: true });
+  await trigger.click();
+  const drawer = page.getByRole('dialog', { name: 'Navigation', exact: true });
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole('link', { name: 'Home', exact: true })).toHaveClass(/active/);
+  await expect(drawer.getByRole('link', { name: 'The idea', exact: true })).not.toHaveClass(/active/);
+  await expect(drawer.getByRole('button', { name: 'Close navigation' })).toBeFocused();
+  await page.screenshot({ path: 'test-results/mobile-global-navigation.png', fullPage: false });
+  await drawer.getByRole('link', { name: 'Your first query', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your first query');
+  await expect(drawer).not.toBeVisible();
+  await trigger.click();
+  await page.keyboard.press('Escape');
+  await expect(drawer).not.toBeVisible();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await page.setViewportSize({ width: 1024, height: 844 });
+  await expect(drawer).not.toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await trigger.click();
+  await drawer.getByRole('link', { name: 'Home', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Queries that read');
+  await expect(page.getByRole('navigation', { name: 'Main navigation' })).not.toBeVisible();
+});
+
+test('mobile scrolling builds the query with the result kept on screen', async ({ page }) => {
+  for (const height of [844, 667]) {
+    await page.setViewportSize({ width: 390, height });
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+
+    for (const [index, progress] of [0.05, 0.35, 0.6, 0.9].entries()) {
+      await page.locator('.query-story').evaluate((element, progress) => {
+        const header = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--site-header-height'));
+        const start = window.scrollY + element.getBoundingClientRect().top - header;
+        const distance = element.getBoundingClientRect().height - window.innerHeight + header;
+        window.scrollTo({ top: start + distance * progress, behavior: 'instant' });
+      }, progress);
+      await expect(page.locator('.collection-heading')).toContainText(`${4 - index} / 4 matching`);
+      const result = await page.locator('.result-line').boundingBox();
+      expect(result?.y).toBeGreaterThan(64);
+      expect((result?.y ?? 0) + (result?.height ?? 0)).toBeLessThanOrEqual(height);
+    }
+  }
+
+  await page.screenshot({ path: 'test-results/mobile-scroll-demo.png', fullPage: false });
 });

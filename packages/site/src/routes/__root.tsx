@@ -21,7 +21,7 @@ export const Route = createRootRoute({
     links: [
       { rel: 'stylesheet', href: styles },
       { rel: 'stylesheet', href: landingStyles },
-      { rel: 'icon', href: '/mark.svg', type: 'image/svg+xml' },
+      { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
     ],
   }),
 });

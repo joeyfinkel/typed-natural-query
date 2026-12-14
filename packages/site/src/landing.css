@@ -162,6 +162,9 @@
   line-height: 1.8;
   max-width: 400px;
 }
+.mobile-story-heading {
+  display: none;
+}
 .query-story {
   display: grid;
   grid-template-columns: 0.8fr 1.2fr;
@@ -384,14 +387,13 @@
     font-size: 7px;
   }
   .query-story {
-    display: flex;
-    flex-direction: column;
-    gap: 0;
+    display: block;
+    height: 400svh;
+    position: relative;
+    padding-inline: 16px;
   }
   .story-steps {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 20px;
+    display: none;
   }
   .story-step {
     min-height: auto;
@@ -404,13 +406,92 @@
     font-size: 12px;
   }
   .demo-sticky {
-    position: relative;
-    top: 0;
+    position: sticky;
+    top: calc(var(--site-header-height) + 8px);
     width: 100%;
-    padding: 25px 0 65px;
+    padding: 8px 0 16px;
+  }
+  .mobile-story-heading {
+    display: block;
+    margin-bottom: 12px;
+  }
+  .mobile-story-heading h3 {
+    font-size: 23px;
+    line-height: 1.2;
+    margin: 10px 0 6px;
+  }
+  .mobile-story-heading p {
+    color: #a6b49c;
+    font-size: 12px;
+    line-height: 1.6;
+    margin: 0;
+  }
+  .mobile-story-progress {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .mobile-story-progress .step-number {
+    font-size: 9px;
+  }
+  .mobile-story-progress > div {
+    display: flex;
+  }
+  .mobile-story-progress button {
+    width: 30px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+  }
+  .mobile-story-progress button::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #506442;
+  }
+  .mobile-story-progress button[aria-pressed="true"]::after {
+    background: var(--lime);
+    box-shadow: 0 0 10px #c5f27744;
+  }
+  .demo-window .window-bar {
+    padding: 10px 14px;
+  }
+  .demo-code {
+    padding: 14px;
   }
   .demo-code pre {
+    font-size: 10px;
+    line-height: 1.65;
+    min-height: 115px;
+    margin: 12px 0;
+  }
+  .collection-heading {
+    padding: 10px 14px;
+  }
+  .product-list {
+    padding: 0 14px;
+  }
+  .product-row {
+    padding: 9px 0;
+    gap: 10px;
     font-size: 11px;
+  }
+  .product-symbol {
+    width: 28px;
+    height: 28px;
+    font-size: 18px;
+  }
+  .result-line {
+    padding: 12px 14px;
+    gap: 12px;
+  }
+  .result-line code {
+    font-size: 10px;
+  }
+  .demo-caption {
+    margin-top: 8px;
+    font-size: 9px;
   }
   .feature-grid {
     grid-template-columns: 1fr;
@@ -430,6 +511,16 @@
   }
   .hero-copy {
     font-size: 16px;
+  }
+}
+@media (max-width: 760px) and (max-height: 740px) {
+  .mobile-story-heading p,
+  .demo-caption,
+  .demo-setup {
+    display: none;
+  }
+  .demo-code pre {
+    min-height: 64px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

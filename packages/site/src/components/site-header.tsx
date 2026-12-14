@@ -2,16 +2,20 @@ import { Link, useRouterState } from '@tanstack/react-router';
 
 import { cn } from '../lib/cn';
 
+import { SiteMenu } from './site-menu';
+
+import { BrandMark } from './brand-mark';
+
 export function SiteHeader() {
   const isDocs = useRouterState({ select: (state) => state.location.pathname.startsWith('/docs/') });
 
   return (
     <header className="site-header">
       <Link className="site-brand" to="/">
-        <img src="/mark.svg" width="30" height="30" alt="" />
+        <BrandMark />
         typed-natural-query
       </Link>
-      <nav aria-label="Main navigation">
+      <nav className="desktop-navigation" aria-label="Main navigation">
         <Link to="/" hash="the-idea">
           The idea
         </Link>
@@ -20,6 +24,7 @@ export function SiteHeader() {
         </Link>
         <a href="https://github.com/joeyfinkel/typed-natural-query">GitHub ↗</a>
       </nav>
+      <SiteMenu />
     </header>
   );
 }
