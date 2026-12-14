@@ -75,10 +75,18 @@ type Plural<Definition, Name extends string> = Definition extends Collection
   : Definition extends { plural: infer Plural extends string }
     ? Plural
     : `${Name}s`;
-export type QueryRegistry<Definitions> = {
-  [Name in Extract<keyof Definitions, string> as IsConcrete<Name> extends true
-    ? [CheckedRegistryDefinition<Definitions[Name], Name>] extends [never]
-      ? never
-      : Plural<Definitions[Name], Name>
-    : never]: BoundQuery<Definitions[Name]>;
-};
+type ConfiguredCollection<Definitions> = Definitions extends unknown
+  ? 'collection' extends keyof Definitions
+    ? Extract<Definitions['collection'], Collection>
+    : never
+  : never;
+
+export type QueryRegistry<Definitions> = [ConfiguredCollection<Definitions>] extends [never]
+  ? {
+      [Name in Extract<keyof Definitions, string> as IsConcrete<Name> extends true
+        ? [CheckedRegistryDefinition<Definitions[Name], Name>] extends [never]
+          ? never
+          : Plural<Definitions[Name], Name>
+        : never]: BoundQuery<Definitions[Name]>;
+    }
+  : never;

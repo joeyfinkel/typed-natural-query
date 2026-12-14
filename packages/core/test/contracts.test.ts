@@ -15,6 +15,25 @@ describe('remaining Pullfrog contracts', () => {
     expect(query('all')).toEqual([{ id: 1 }]);
   });
 
+  it('uses the dispatch read of a computed collection getter exactly once', () => {
+    let reads = 0;
+    const rows = [{ id: 1 }];
+
+    class Config {
+      get collection() {
+        reads++;
+
+        return reads === 1 ? rows : [{ id: 2 }];
+      }
+    }
+
+    const query = createQuery(new Config());
+
+    expect(reads).toBe(1);
+    expect(query('all')).toEqual([{ id: 1 }]);
+    expect(reads).toBe(1);
+  });
+
   it('supports all TypeScript object rows, including arrays and callable objects', () => {
     const arrays = createQuery([[1, 2]]);
     const callable = Object.assign(() => true, { id: 1 });
