@@ -8,17 +8,20 @@ import { registerSources } from './registry.js';
 
 import type { CheckedRegistration, CheckedRegistryDefinition, Collection, CollectionItem } from './types.js';
 
-/** Bind a direct array or getter, with optional collection-specific vocabulary. */
+/** Bind a direct array or getter without registering predicate names. */
+export function createQuery<const Source extends Collection>(collection: Source, options?: undefined): BoundQuery<{ collection: Source }>;
+
+/** Definitely present options preserve contextual and explicit two-argument generic inference. */
+export function createQuery<const Source extends Collection, const Extras extends Record<string, unknown>>(
+  collection: Source,
+  options: { extras: { [Name in keyof Extras]: (item: CollectionItem<Source>) => boolean } },
+): BoundQuery<{ collection: Source; extras: Extras }>;
+
+/** Capture the complete options argument, including an undefined branch. */
 export function createQuery<
   const Source extends Collection,
-  const Extras extends Record<string, unknown> = {},
-  const Options extends { extras?: unknown } = {},
->(
-  collection: Source,
-  options?: { extras?: { [Name in keyof Extras]: (item: CollectionItem<Source>) => boolean } } & {
-    [Key in keyof Options]: Key extends 'extras' ? Options[Key] : never;
-  },
-): BoundQuery<{ collection: Source } & Options>;
+  const Options extends { extras?: Record<string, (item: CollectionItem<Source>) => boolean> } | undefined,
+>(collection: Source, options: Options): BoundQuery<{ collection: Source } & (Options extends undefined ? {} : Options)>;
 
 /** Bind one configured collection, inferring extras from the sibling collection. */
 export function createQuery<const Source extends Collection, const Definition extends { collection: Collection }>(
@@ -79,7 +82,8 @@ export function createQuery(input: unknown, options?: unknown): unknown {
     const collection: unknown = Reflect.get(input, 'collection');
 
     if (Array.isArray(collection) || typeof collection === 'function') {
-      const source = registerSources({ source: input })[0];
+      const definition = { collection, plural: Reflect.get(input, 'plural'), extras: Reflect.get(input, 'extras') };
+      const source = registerSources({ source: definition })[0];
 
       if (!source) {
         throw new QueryRegistrationError({ subject: 'source', reason: 'Expected one collection.' });
