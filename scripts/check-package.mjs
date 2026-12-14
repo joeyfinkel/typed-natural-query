@@ -67,10 +67,15 @@ async function main() {
     writeFileSync(
       join(consumer, 'consumer.ts'),
       `
-import {createQuery, defineQuery} from 'typed-natural-query';
+import {createQuery, defineQuery, type QueryDefinition} from 'typed-natural-query';
 interface Part {id: number; archived: boolean; kind: 'web' | 'backend'}
 const parts: Part[] = [];
 const definition = defineQuery<Part>()({extras: {open: part => !part.archived}});
+const conditional = defineQuery<Part>()(Math.random() > 0.5 ? {extras: {open: part => !part.archived}} : undefined);
+// @ts-expect-error conditional predicates are not guaranteed to be registered
+conditional.on(parts)('where open');
+// @ts-expect-error the class is exported only as a type; use the factory
+new QueryDefinition(undefined);
 function select<T extends Part>(items: T[], id?: number): T | undefined {
   const all: T[] = definition.on(items)('where open and id is $id?', {id});
   return definition.on(all)('first where id is $id?');
@@ -102,6 +107,8 @@ query('where id is $id', surplus);
       `
 import assert from 'node:assert/strict';
 import {createQuery, QueryParameterError} from 'typed-natural-query';
+import * as publicApi from 'typed-natural-query';
+assert.equal('QueryDefinition' in publicApi, false);
 const parts = [{id: 1, archived: false}];
 const query = createQuery(parts, {extras: {open: part => !part.archived}});
 assert.equal(query('first where open and id is $id', {id: 1}), parts[0]);

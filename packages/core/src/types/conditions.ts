@@ -17,11 +17,13 @@ type Fields<Item> = string extends keyof Item
             : Key
         : never;
     }[Extract<keyof Item, string>];
-type HasConflict<Parameters> = true extends {
-  [Key in keyof Parameters]: [Parameters[Key]] extends [never] ? true : false;
-}[keyof Parameters]
+type HasConflict<Parameters> = [Parameters] extends [never]
   ? true
-  : false;
+  : true extends {
+        [Key in keyof Parameters]: [Parameters[Key]] extends [never] ? true : false;
+      }[keyof Parameters]
+    ? true
+    : false;
 
 type MatchesLiteral<Text extends string, Expected> =
   Literal<Text> extends Expected

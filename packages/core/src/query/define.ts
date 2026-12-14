@@ -8,20 +8,8 @@ import { readCollection, registerSources, type RegisteredSource } from './regist
 
 import type { ParsedQuery } from '../runtime/parse.js';
 
-/** A reusable vocabulary checked against Shape, with results inferred from each collection. */
-export interface QueryDefinition<Shape extends object, Extras> {
-  /**
-   * Bind the vocabulary to a collection without rebuilding its predicates or parse cache.
-   * @param collection - Items matching the definition's shape, or a getter read on every execution.
-   * @returns A callable query whose results preserve the supplied collection's item subtype.
-   */
-  on<const Source extends readonly Shape[] | (() => readonly Shape[])>(
-    collection: Source,
-  ): BoundQuery<{ collection: readonly Shape[]; extras: Extras }, { collection: Source; extras: Extras }>;
-}
-
 /** Owns a reusable vocabulary and its collection-independent parse cache. */
-class Definition<Shape extends object, Extras> implements QueryDefinition<Shape, Extras> {
+export class QueryDefinition<Shape extends object, Extras> {
   readonly #source: RegisteredSource;
   readonly #cache = new Map<string, Omit<ParsedQuery, 'source'>>();
 
@@ -36,7 +24,11 @@ class Definition<Shape extends object, Extras> implements QueryDefinition<Shape,
     this.#source = source;
   }
 
-  /** @param collection - Array or getter supplying items that match the definition's shape. */
+  /**
+   * Bind the vocabulary to a collection without rebuilding its predicates or parse cache.
+   * @param collection - Items matching the definition's shape, or a getter read on every execution.
+   * @returns A callable query whose results preserve the supplied collection's item subtype.
+   */
   on<const Source extends readonly Shape[] | (() => readonly Shape[])>(collection: Source) {
     if (!Array.isArray(collection) && typeof collection !== 'function') {
       throw new QueryRegistrationError({ subject: 'source', reason: 'Expected an array or a collection getter.' });
@@ -57,15 +49,29 @@ class Definition<Shape extends object, Extras> implements QueryDefinition<Shape,
  * @returns A factory accepting optional extra predicates and returning a reusable query definition.
  */
 export function defineQuery<Shape extends object>() {
+  /** Create a reusable field-only vocabulary. */
+  function define(): QueryDefinition<Shape, {}>;
+
   /**
    * Create a reusable vocabulary with its own parse cache.
    * @param options - Optional named predicates, each receiving an item of the definition's shape.
    * @returns A definition that can be bound to any collection matching the shape.
    */
-  function define<const Extras extends Record<string, unknown> = {}>(options?: {
+  function define<const Extras extends Record<string, unknown>>(options: {
     extras: { [Name in keyof Extras]: (item: Shape) => boolean };
-  }): QueryDefinition<Shape, Extras> {
-    return new Definition<Shape, Extras>(options?.extras);
+  }): QueryDefinition<Shape, Extras>;
+
+  /**
+   * Create a vocabulary from options that may be absent.
+   * @param options - Optional configuration; only predicates guaranteed to be present are available in queries.
+   * @returns A definition with the vocabulary shared by every possible options value.
+   */
+  function define<const Options extends { extras?: Record<string, (item: Shape) => boolean> } | undefined>(
+    options: Options,
+  ): QueryDefinition<Shape, Options extends { extras: infer Extras } ? Extras : {}>;
+
+  function define(options?: { extras?: Record<string, (item: Shape) => boolean> }): unknown {
+    return new QueryDefinition<Shape, {}>(options?.extras);
   }
 
   return define;

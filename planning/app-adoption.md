@@ -98,7 +98,7 @@ Ordering, such as Studio's `sortParts` by a fixed kind order, is app logic and s
 
 Use classes internally to own query state and behavior while keeping the public factory and callable query APIs. Applications call `createQuery` or `defineQuery`; they never construct a query class.
 
-`Definition` owns a reusable vocabulary and its collection-independent parse cache. `QueryBinding` owns a collection binding and evaluates source-free expressions. `QueryContext` owns registered sources and caches expressions with explicit subjects. A definition shares parsed expressions across bindings without retaining their collections in its cache. These classes are internal implementation details and are not exported from the package entry point.
+`QueryDefinition` owns a reusable vocabulary and its collection-independent parse cache. `QueryBinding` owns a collection binding and evaluates source-free expressions. `QueryContext` owns registered sources and caches expressions with explicit subjects. A definition shares parsed expressions across bindings without retaining their collections in its cache. Class constructors are internal implementation details and are not exported from the package entry point; `QueryDefinition` is available there only as a type.
 
 Keep binding identity, definition identity, and individual executions separate when adding observability. The current classes provide ownership boundaries; automatic discovery still requires the instrumentation and shared store described below.
 

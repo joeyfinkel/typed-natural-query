@@ -17,7 +17,14 @@ type Plural<Context, Name extends Subject<Context>> = Context[Name] extends Coll
   : Context[Name] extends { plural: infer Plural extends string }
     ? Plural
     : `${Name}s`;
-type Extras<Definition> = Definition extends { extras: infer Predicates } ? ConcreteKeys<Extract<keyof Predicates, string>> : never;
+type GuaranteedKeys<Value, Key extends keyof Value = keyof Value> = Key extends unknown
+  ? {} extends Pick<Value, Key>
+    ? never
+    : Key
+  : never;
+type Extras<Definition> = Definition extends { extras: infer Predicates }
+  ? ConcreteKeys<Extract<GuaranteedKeys<Predicates>, string>>
+  : never;
 
 type InvalidDefinition<Definition> = Definition extends Collection
   ? never
