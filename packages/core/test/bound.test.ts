@@ -107,7 +107,9 @@ describe('source-bound public queries', () => {
       Reflect.apply(query, undefined, ['first where id is']);
       expect.unreachable();
     } catch (error) {
-      expect(error).toMatchObject({ context: { expression: 'first where id is' } });
+      expect(error).toMatchObject({
+        context: { expression: 'first where id is' },
+      });
     }
   });
 
