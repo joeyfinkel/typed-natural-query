@@ -1,6 +1,6 @@
 # Project plan
 
-Status: planning only. The direction is a registered context with type-checked whole-query string literals and runtime execution. Public API spelling and exact grammar remain provisional.
+Status: implementation started after the planning PR. The first layer implements registered sources, all four unfiltered operations, native incremental subject completion, and create-error-based runtime failures. Conditional queries and the remaining required scope are not implemented yet. Unsettled grammar and API details remain provisional.
 
 This plan supports [the project goals](goals.md). The initial scope prioritizes a compelling TypeScript demonstration and a small working language.
 
@@ -26,7 +26,7 @@ Completion criteria: the repository contains a self-contained brief with enough 
 - [x] Require collection-specific operator overrides separately from boolean extras.
 - [x] Require correlated nested conditions, including `parts where open and kind where id is greater than parts.id`.
 - [x] Require `query.builder` alongside the callable string API.
-- [ ] Assign implementation milestones for operator overrides, nested scope support, and the builder; do not silently defer required project scope.
+- [x] Assign implementation milestones for operator overrides, nested scope support, and the builder; do not silently defer required project scope.
 - [ ] Design operator registration, targeting, precedence, and nested-scope applicability with shared validation and runtime contracts.
 - [ ] Specify nested scope boundaries, dotted references, shadowing, optional objects, and how outer conditions resume.
 - [x] Let unparenthesized nested conditions run to query end; use parentheses to return to outer conditions, and treat absent nested objects as a failed condition.
@@ -112,4 +112,14 @@ Completion criteria: the project delivers an understandable TypeScript showcase,
 
 Update these notes as decisions are made. Distinguish confirmed requirements, proposals, and experimentally verified behavior. Avoid adding infrastructure or broadening the feature set unless it helps deliver an agreed demonstration.
 
-The next step is to settle the open language decisions and turn the proposed examples into an explicit grammar and acceptance matrix. This planning task does not authorize beginning implementation.
+The owner has authorized implementation in native GitHub stacked PRs. Keep the planning PR as the bottom layer and make each dependent implementation layer concrete and reviewable. The original planning task did not itself authorize implementation; the subsequent build request does.
+
+## Implementation layers
+
+1. Registered source foundation: direct arrays, configuration objects, getters, singular/plural resolution, all four unfiltered result operations, create-error-based failures, and native language-service completion checks. Implemented locally in the first dependent PR; filters and extras execution are not included.
+2. Filter grammar: literal and parameter operands, registered extras, conjunctions and negation, type-dependent built-in operators, conditional parameter arity, and matching runtime behavior. Extend editor checks at every token boundary.
+3. Operator overrides: explicit field-path targeting with shared runtime and type contracts, collection isolation, and completion coverage.
+4. Correlated nested conditions: scope boundaries, outer-item references, compatible field comparisons, and optional nested-object behavior.
+5. Fluent builder: immutable chains, all four terminals, typed parameters, and scoped callbacks using the same operator and evaluation semantics. Verify parity against string queries.
+
+Prototype type inference as needed before each layer; these boundaries organize delivery and do not remove any required feature. Internal representation, composition details, error schema evolution, and complexity budgets can be refined as each layer supplies evidence.

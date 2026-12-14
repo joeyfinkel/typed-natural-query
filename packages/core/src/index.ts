@@ -1,3 +1,3 @@
-export function greet(name: string) {
-  return `Hello, ${name}.`;
-}
+export { createQuery } from './create-query.js';
+export { QueryError, QueryEvaluationError, QueryRegistrationError, QuerySyntaxError } from './errors.js';
+export type { CheckedQuery, Collection, CollectionItem, QueryExpression, QueryResult } from './types.js';

@@ -2,7 +2,7 @@
 
 A fun TypeScript experiment: register data and domain vocabulary through a higher-order function, then query it with type-checked English-like strings such as `parts where open and kind is web`.
 
-Start with the [project goals](planning/goals.md) and [project plan](planning/plan.md). The package currently contains starter code.
+Start with the [project goals](planning/goals.md) and [project plan](planning/plan.md). The first implementation layer supports registered sources and all four unfiltered query operations; filtered queries and the builder remain planned work.
 
 Workspace generated with @jfdevelops/cli.
 
