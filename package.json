@@ -6,6 +6,7 @@
   "packageManager": "pnpm@10.12.1",
   "scripts": {
     "changeset": "changeset",
+    "release": "node scripts/publish.mjs",
     "version-packages": "changeset version && pnpm install --lockfile-only && biome format --write .changeset package.json packages/core/package.json pnpm-lock.yaml",
     "build": "vp run -r build",
     "typecheck": "vp run -r typecheck",

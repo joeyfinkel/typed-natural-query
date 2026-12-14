@@ -2,24 +2,27 @@ name: Release
 
 on:
   push:
-    branches: ["**"]
-    tags: ["v*"]
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+  pull-requests: write
+  id-token: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
   publish:
     name: Publish to npm
-    if: github.repository == 'joeyfinkel/typed-natural-query' && (github.ref_type == 'tag' || github.ref_name == github.event.repository.default_branch)
+    if: github.repository == 'joeyfinkel/typed-natural-query'
+    needs: ci
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    concurrency:
-      group: npm-release
-      cancel-in-progress: false
-    permissions:
-      contents: write
-      id-token: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -28,50 +31,23 @@ jobs:
         with:
           node-version: "24"
           cache: true
-      - name: Select unpublished version change or matching tag
-        id: release
-        env:
-          BEFORE_SHA: ${{ github.event.before }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: node scripts/release.mjs
-      - name: Check formatting
-        if: steps.release.outputs.publish == 'true'
-        run: vp run format:check
-      - name: Typecheck, test, and build
-        if: steps.release.outputs.publish == 'true'
-        run: |
-          npm run test:ci
-          vp run -r typecheck
-          vp run -r test
-          vp run -r build
-      - name: Install npm with OIDC support
-        if: steps.release.outputs.publish == 'true'
-        run: npm install --global npm@11.20.0
-      - name: Verify the archive that will be published
-        if: steps.release.outputs.publish == 'true'
-        id: package
-        env:
-          PACKAGE_OUTPUT_DIR: ${{ runner.temp }}/npm-package
-        run: npm run check:package
-      - uses: actions/upload-artifact@v7
-        if: steps.release.outputs.publish == 'true'
+      - name: Configure npm registry authentication
+        uses: actions/setup-node@v4
         with:
-          name: npm-package
-          path: ${{ steps.package.outputs.archive }}
-          if-no-files-found: error
-          retention-days: 7
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+      - name: Install npm with OIDC support
+        run: npm install --global npm@11.20.0
+      - name: Build packages
+        run: pnpm build
       - name: Publish
-        id: publish
-        if: steps.release.outputs.publish == 'true'
+        uses: changesets/action@v1
+        with:
+          version: pnpm version-packages
+          publish: pnpm release
+          commit: "ci(changesets): version packages"
+          title: "ci(changesets): version packages"
         env:
-          DIST_TAG: ${{ steps.release.outputs.dist-tag }}
-          ARCHIVE: ${{ steps.package.outputs.archive }}
-        run: npm publish "$ARCHIVE" --access public --provenance --ignore-scripts --tag "$DIST_TAG"
-      - name: Create GitHub release
-        if: steps.release.outputs.release == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          VERSION: ${{ steps.release.outputs.version }}
-          PUBLISHED_NOW: ${{ steps.publish.outcome == 'success' }}
-        run: node scripts/github-release.mjs
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
