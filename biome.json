@@ -2,6 +2,7 @@
   "files": {
     "includes": [
       "**",
+      "!.changeset/*.md",
       "!.agents",
       "!.claude/skills",
       "!jfdevelops.json",
