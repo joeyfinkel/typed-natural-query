@@ -1,4 +1,7 @@
 export type Space = ' ' | '\t' | '\n' | '\r';
+/** Index-signature patterns admit an empty record; concrete literal keys require their property. */
+export type IsConcrete<Text extends string> = Text extends unknown ? ({} extends Record<Text, unknown> ? false : true) : never;
+export type ConcreteKeys<Keys extends string> = Keys extends unknown ? (IsConcrete<Keys> extends true ? Keys : never) : never;
 type Letter =
   | 'a'
   | 'b'
@@ -49,31 +52,34 @@ export type Decode<Text extends string> = Text extends `${infer Head}\\${infer C
   : Text;
 
 /** Tokenizes without splitting quoted values; a trailing empty token records the next-word cursor state. */
-export type Tokens<
+export type Tokens<Text extends string, Word extends string = '', Output extends string[] = [], Quote extends string = ''> =
+  IsConcrete<Text> extends true ? ScanTokens<Text, Word, Output, Quote> : never;
+
+type ScanTokens<
   Text extends string,
-  Word extends string = '',
-  Output extends string[] = [],
-  Quote extends string = '',
+  Word extends string,
+  Output extends string[],
+  Quote extends string,
 > = Text extends `${infer Head}${infer Rest}`
   ? Quote extends ''
     ? Head extends Space
-      ? Tokens<Rest, '', Word extends '' ? Output : [...Output, Word]>
+      ? ScanTokens<Rest, '', Word extends '' ? Output : [...Output, Word], ''>
       : Head extends '"' | "'"
         ? Word extends ''
-          ? Tokens<Rest, Head, Output, Head>
+          ? ScanTokens<Rest, Head, Output, Head>
           : never
-        : Tokens<Rest, `${Word}${Head}`, Output>
+        : ScanTokens<Rest, `${Word}${Head}`, Output, ''>
     : Head extends '\\'
       ? Rest extends `${infer Escaped}${infer Tail}`
-        ? Tokens<Tail, `${Word}\\${Escaped}`, Output, Quote>
+        ? ScanTokens<Tail, `${Word}\\${Escaped}`, Output, Quote>
         : never
       : Head extends Quote
         ? Rest extends ''
           ? [...Output, `${Word}${Head}`]
           : Rest extends `${Space}${infer Tail}`
-            ? Tokens<Tail, '', [...Output, `${Word}${Head}`]>
+            ? ScanTokens<Tail, '', [...Output, `${Word}${Head}`], ''>
             : never
-        : Tokens<Rest, `${Word}${Head}`, Output, Quote>
+        : ScanTokens<Rest, `${Word}${Head}`, Output, Quote>
   : Quote extends ''
     ? [...Output, Word]
     : never;
@@ -88,6 +94,16 @@ type UnsignedNumber<Text extends string> = Text extends `${infer Whole}.${infer 
     : false
   : Integer<Text>;
 export type IsNumber<Text extends string> = Text extends `-${infer Rest}` ? UnsignedNumber<Rest> : UnsignedNumber<Text>;
+
+type TrimZeroes<Text extends string> = Text extends `${infer Rest}0` ? TrimZeroes<Rest> : Text;
+type NormalizeDecimal<Text extends string> = Text extends `${infer Whole}.${infer Fraction}`
+  ? TrimZeroes<Fraction> extends infer Digits extends string
+    ? Digits extends ''
+      ? Whole
+      : `${Whole}.${Digits}`
+    : never
+  : Text;
+type NormalizeNumber<Text extends string> = NormalizeDecimal<Text> extends '-0' ? '0' : NormalizeDecimal<Text>;
 
 export type Reserved =
   | 'where'
@@ -119,7 +135,7 @@ export type Literal<Text extends string> = Text extends `"${infer Value}"` | `'$
     : Text extends 'false'
       ? false
       : IsNumber<Text> extends true
-        ? Text extends `${infer Value extends number}`
+        ? NormalizeNumber<Text> extends `${infer Value extends number}`
           ? Value
           : never
         : Text extends `${Digit}${string}` | `-${Digit}${string}`

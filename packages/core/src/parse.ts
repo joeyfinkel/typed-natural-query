@@ -116,7 +116,10 @@ export function parseQuery(expression: string, sources: RegisteredSource[]): Par
       throw new QuerySyntaxError({ expression, reason: 'Expected a field or registered extra.' });
     }
 
-    if (field.text === 'not' || source.extras.has(field.text)) {
+    const next = tokens[index];
+    const endsExtra = !next || (!next.quoted && next.text === 'and');
+
+    if (field.text === 'not' || (source.extras.has(field.text) && endsExtra)) {
       const name = field.text === 'not' ? tokens[index++] : field;
 
       if (!name || name.quoted || !source.extras.has(name.text)) {

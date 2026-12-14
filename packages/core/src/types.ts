@@ -1,6 +1,6 @@
 import type { Conditions, Suggest, Valid } from './condition-types.js';
 
-import type { Tokens } from './syntax.js';
+import type { ConcreteKeys, IsConcrete, Tokens } from './syntax.js';
 
 export type Collection = readonly object[] | (() => readonly object[]);
 
@@ -11,18 +11,14 @@ export type CollectionItem<Source> = Source extends () => readonly (infer Item)[
     : never;
 
 type SourceOf<Definition> = Definition extends { collection: infer Source } ? Source : Definition;
-type Subject<Context> = string extends keyof Context ? never : Extract<keyof Context, string>;
+type Subject<Context> = ConcreteKeys<Extract<keyof Context, string>>;
 type Plural<Context, Name extends Subject<Context>> = Context[Name] extends { plural: infer Name extends string } ? Name : `${Name}s`;
-type Extras<Definition> = Definition extends { extras: infer Predicates }
-  ? string extends keyof Predicates
-    ? never
-    : Extract<keyof Predicates, string>
-  : never;
+type Extras<Definition> = Definition extends { extras: infer Predicates } ? ConcreteKeys<Extract<keyof Predicates, string>> : never;
 
 export type CheckedRegistration<Definition> = Definition extends { plural: infer Name extends string }
-  ? string extends Name
-    ? never
-    : unknown
+  ? IsConcrete<Name> extends true
+    ? unknown
+    : never
   : unknown;
 
 /** Finite subject/operation headers. CheckedQuery validates the supplied filter expression lazily. */
@@ -92,9 +88,15 @@ export type QueryParameters<Context, Input extends string> = [Accepted<Analysis<
     ? Parameters
     : {};
 
+type KeysOfUnion<Value> = Value extends unknown ? keyof Value : never;
+
 export type QueryArguments<Context, Input extends string, Given extends object> = keyof QueryParameters<Context, Input> extends never
   ? []
-  : [parameters: Given & QueryParameters<Context, Input> & Record<Exclude<keyof Given, keyof QueryParameters<Context, Input>>, never>];
+  : [
+      parameters: Given &
+        QueryParameters<Context, Input> &
+        Record<Exclude<KeysOfUnion<Given>, keyof QueryParameters<Context, Input>>, never>,
+    ];
 
 type QueryHead<Words extends string[]> = Words extends [infer Head extends string, ...infer Tail extends string[]]
   ? Head extends 'first' | 'any' | 'no'
@@ -104,12 +106,16 @@ type QueryHead<Words extends string[]> = Words extends [infer Head extends strin
     : Head
   : never;
 
-export type QueryResult<Context, Expression extends string> = {
-  [Name in Subject<Context>]: QueryHead<Tokens<Expression>> extends `first ${Name}`
-    ? CollectionItem<SourceOf<Context[Name]>> | undefined
-    : QueryHead<Tokens<Expression>> extends `any ${Plural<Context, Name>}` | `no ${Plural<Context, Name>}`
-      ? boolean
-      : QueryHead<Tokens<Expression>> extends Plural<Context, Name>
-        ? CollectionItem<SourceOf<Context[Name]>>[]
-        : never;
-}[Subject<Context>];
+export type QueryResult<Context, Expression extends string> = Expression extends unknown
+  ? [Tokens<Expression>] extends [never]
+    ? never
+    : {
+        [Name in Subject<Context>]: QueryHead<Tokens<Expression>> extends `first ${Name}`
+          ? CollectionItem<SourceOf<Context[Name]>> | undefined
+          : QueryHead<Tokens<Expression>> extends `any ${Plural<Context, Name>}` | `no ${Plural<Context, Name>}`
+            ? boolean
+            : QueryHead<Tokens<Expression>> extends Plural<Context, Name>
+              ? CollectionItem<SourceOf<Context[Name]>>[]
+              : never;
+      }[Subject<Context>]
+  : never;

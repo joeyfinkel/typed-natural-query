@@ -43,8 +43,8 @@ function createService(text: string) {
   return ts.createLanguageService(host);
 }
 
-function completions(input: string) {
-  const text = `${prelude}query('${input}');`;
+function completions(input: string, context = prelude) {
+  const text = `${context}query('${input}');`;
   const position = text.lastIndexOf("');");
   const service = createService(text);
 
@@ -132,6 +132,28 @@ describe('native TypeScript completions', () => {
         .map((entry) => entry.name)
         .sort(),
     ).toEqual(['parts where name contains ""', 'parts where name contains $', "parts where name contains \\'\\'"]);
+  });
+
+  it('offers both comparisons and conjunctions when an extra shares a field name', () => {
+    const context = prelude.replace('open: part => !part.archived', 'open: part => !part.archived, id: part => part.id > 0');
+    const names = completions('parts where id ', context).map((entry) => entry.name);
+
+    expect(names).toContain('parts where id is');
+    expect(names).toContain('parts where id and');
+  });
+
+  it('does not emit literal suggestions for an unresolved interpolated suffix', () => {
+    const text = prelude + '\ndeclare const suffix: string;\nquery(`parts${suffix}`);';
+    const service = createService(text);
+
+    try {
+      const entries = service.getCompletionsAtPosition(fixturePath, text.lastIndexOf('`'), {})?.entries ?? [];
+
+      expect(entries.filter((entry) => entry.kind === ts.ScriptElementKind.string)).toEqual([]);
+      expect(service.getSemanticDiagnostics(fixturePath)).toHaveLength(1);
+    } finally {
+      service.dispose();
+    }
   });
 
   it('rejects incomplete, mismatched, dynamic, and surplus-argument calls', () => {

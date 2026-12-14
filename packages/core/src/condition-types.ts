@@ -73,7 +73,7 @@ type ReadOperator<
         ? Suggest<`${Prefix}${Head}`>
         : never
     : Suggest<`${Prefix}${Head}`>
-  : [Operand<Value, Op>] extends [never]
+  : Op extends 'is null' | 'is not null' | 'is undefined' | 'is not undefined' | 'is empty' | 'is not empty'
     ? Continue<Item, Extras, Rest, Prefix, Parameters>
     : ReadOperand<Item, Extras, Operand<Value, Op>, Rest, Prefix, Parameters>;
 
@@ -97,11 +97,13 @@ export type Conditions<Item, Extras extends string, Rest extends string[], Prefi
   : Rest extends [infer Head extends string, ...infer Tail extends string[]]
     ? Head extends 'not'
       ? ReadExtra<Item, Extras, Tail, `${Prefix}not `, Parameters>
-      : Head extends Extras
-        ? Continue<Item, Extras, Tail, `${Prefix}${Head} `, Parameters>
-        : Head extends Fields<Item>
-          ? Operators<Item, Extras, Item[Head & keyof Item], Tail, `${Prefix}${Head} `, Parameters>
-          : Tail extends []
-            ? Suggest<`${Prefix}${Fields<Item> | Extras | ([Extras] extends [never] ? never : 'not')}`>
-            : never
+      :
+          | (Head extends Extras ? Continue<Item, Extras, Tail, `${Prefix}${Head} `, Parameters> : never)
+          | (Head extends Fields<Item>
+              ? Operators<Item, Extras, Item[Head & keyof Item], Tail, `${Prefix}${Head} `, Parameters>
+              : Head extends Extras
+                ? never
+                : Tail extends []
+                  ? Suggest<`${Prefix}${Fields<Item> | Extras | ([Extras] extends [never] ? never : 'not')}`>
+                  : never)
     : never;
