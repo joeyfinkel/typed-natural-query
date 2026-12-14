@@ -123,6 +123,12 @@ query(dynamic);
 declare const plural: string;
 // @ts-expect-error widened names would disable whole-query validation
 createQuery({ person: { collection: parts, plural } });
+declare const registry: Record<string, typeof parts>;
+const widened = createQuery(registry);
+// @ts-expect-error widened registry names cannot supply a statically validated grammar
+widened('ghosts');
+// @ts-expect-error operation prefixes must not accept arbitrary or empty subjects
+widened('first ');
 `;
     const service = createService(text);
 

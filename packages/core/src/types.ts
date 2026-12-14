@@ -7,7 +7,7 @@ export type CollectionItem<Source> = Source extends () => readonly (infer Item)[
     : never;
 
 type SourceOf<Definition> = Definition extends { collection: infer Source } ? Source : Definition;
-type Subject<Context> = Extract<keyof Context, string>;
+type Subject<Context> = string extends keyof Context ? never : Extract<keyof Context, string>;
 type Plural<Context, Name extends Subject<Context>> = Context[Name] extends { plural: infer Name extends string } ? Name : `${Name}s`;
 
 export type CheckedRegistration<Definition> = Definition extends { plural: infer Name extends string }
