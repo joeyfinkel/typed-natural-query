@@ -61,6 +61,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Publish
+        id: publish
         if: steps.release.outputs.publish == 'true'
         env:
           DIST_TAG: ${{ steps.release.outputs.dist-tag }}
@@ -72,13 +73,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ steps.release.outputs.version }}
-          DIST_TAG: ${{ steps.release.outputs.dist-tag }}
-        run: |
-          if gh release view "v$VERSION" > /dev/null 2>&1; then
-            exit 0
-          fi
-          options=()
-          if [ "$DIST_TAG" = next ]; then
-            options+=(--prerelease)
-          fi
-          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --generate-notes "${options[@]}"
+          PUBLISHED_NOW: ${{ steps.publish.outcome == 'success' }}
+        run: node scripts/github-release.mjs
