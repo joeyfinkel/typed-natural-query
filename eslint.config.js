@@ -3,7 +3,17 @@ import stylistic from '@stylistic/eslint-plugin';
 import typescriptEslint from 'typescript-eslint';
 
 export default [
-  { ignores: ['**/dist/**', '**/.output/**', '**/.nitro/**', '**/.tanstack/**', '**/routeTree.gen.ts'] },
+  {
+    ignores: [
+      '**/dist/**',
+      '**/.output/**',
+      '**/.nitro/**',
+      '**/.tanstack/**',
+      '**/routeTree.gen.ts',
+      '.agents/skills/**',
+      '.claude/skills/**',
+    ],
+  },
   {
     files: ['**/*.{js,mjs,cjs,ts,tsx,mts,cts}'],
     languageOptions: { parser: typescriptEslint.parser },
