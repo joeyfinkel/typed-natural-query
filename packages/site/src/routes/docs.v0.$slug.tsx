@@ -10,6 +10,8 @@ import { DocsBody, DocsDescription, DocsPage, DocsTitle } from 'fumadocs-ui/layo
 
 import { DocsSearch } from './-components/docs-search';
 
+import { DocContent } from './-components/doc-content';
+
 import { pageHead } from '../lib/seo';
 
 export const Route = createFileRoute('/docs/v0/$slug')({
@@ -68,31 +70,30 @@ function Documentation() {
 
   return (
     <RootProvider search={{ SearchDialog: DocsSearch }} theme={{ defaultTheme: 'dark', enableSystem: false }}>
-      <DocsLayout
-        tree={tree}
-        nav={{
-          title: (
-            <span className="site-brand">
-              <img src="/mark.svg" width="28" height="28" alt="" />
-              typed-natural-query
-            </span>
-          ),
-          url: '/',
-        }}
-        githubUrl="https://github.com/joeyfinkel/typed-natural-query"
-        links={[{ text: 'Back to the idea', url: '/' }]}
-      >
-        <DocsPage key={page.slug} toc={page.headings.map((heading) => ({ title: heading.text, url: `#${heading.id}`, depth: 2 }))}>
-          <DocsTitle>{page.title}</DocsTitle>
-          <DocsDescription>{page.description}</DocsDescription>
-          <DocsBody
-            id="main-content"
-            className="markdown-content"
-            onClick={navigateContent}
-            dangerouslySetInnerHTML={{ __html: page.html }}
-          />
-        </DocsPage>
-      </DocsLayout>
+      <div className="docs-shell">
+        <DocsLayout
+          tree={tree}
+          nav={{
+            title: (
+              <span className="docs-label">
+                DOCUMENTATION <span>v0.3</span>
+              </span>
+            ),
+            url: '/docs/v0/getting-started',
+          }}
+          githubUrl="https://github.com/joeyfinkel/typed-natural-query"
+          links={[{ text: 'Back to the idea', url: '/' }]}
+        >
+          <DocsPage key={page.slug} toc={page.headings.map((heading) => ({ title: heading.text, url: `#${heading.id}`, depth: 2 }))}>
+            <div className="eyebrow docs-eyebrow">THE LIBRARY / {page.slug === 'reference' ? 'API REFERENCE' : 'LEARN'}</div>
+            <DocsTitle>{page.title}</DocsTitle>
+            <DocsDescription>{page.description}</DocsDescription>
+            <DocsBody id="main-content" className="markdown-content" onClick={navigateContent}>
+              <DocContent key={page.slug} html={page.html} />
+            </DocsBody>
+          </DocsPage>
+        </DocsLayout>
+      </div>
     </RootProvider>
   );
 }

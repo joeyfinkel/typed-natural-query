@@ -37,8 +37,8 @@ test('marketing demo, Spacious navigation, hover types and search work after hyd
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('See the type safety');
   const hover = page.locator('.twoslash-hover').filter({ hasText: 'matches' }).first();
   await hover.hover();
-  const popup = hover.locator('.twoslash-popup-container');
-  await expect(popup).toHaveCSS('opacity', '1');
+  const popup = page.getByRole('tooltip');
+  await expect(popup).toBeVisible();
   await expect(popup).toContainText('Product[]');
   await page.keyboard.press('Control+k');
   await page.getByPlaceholder('Search documentation…').fill('getters');
@@ -58,4 +58,76 @@ test('Spacious navigation works on a narrow screen', async ({ page }) => {
   await page.getByRole('complementary').getByRole('link', { name: 'See the type safety', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('See the type safety');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('docs share the site identity and code blocks keep types readable', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  const headerColor = await page.locator('.site-header').evaluate((element) => getComputedStyle(element).backgroundColor);
+  const headerFont = await page.locator('.site-brand').evaluate((element) => getComputedStyle(element).fontFamily);
+  await page.goto('/docs/v0/type-safety');
+  await page.waitForLoadState('networkidle');
+  await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
+  expect(await page.locator('.site-header').evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(headerColor);
+  expect(await page.locator('.site-brand').evaluate((element) => getComputedStyle(element).fontFamily)).toBe(headerFont);
+  expect(await page.locator('#fd-spacious-layout').evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(
+    'rgb(16, 23, 17)',
+  );
+  await expect(page.locator('.code-block .twoslash-popup-container:visible')).toHaveCount(0);
+  expect(
+    await page
+      .locator('.code-block .line')
+      .first()
+      .evaluate((element) => getComputedStyle(element).backgroundColor),
+  ).toBe('rgba(0, 0, 0, 0)');
+  const token = page.locator('.twoslash-hover').filter({ hasText: 'matches' }).first();
+  await token.focus();
+  await expect(page.getByRole('tooltip')).toContainText('Product[]');
+  const bounds = await page.getByRole('tooltip').boundingBox();
+  expect(bounds?.width).toBeGreaterThan(300);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
+  await page.locator('.code-block').first().locator('.twoslash-hover').filter({ hasText: 'createQuery' }).first().focus();
+  await expect(page.getByRole('tooltip')).toContainText('createQuery');
+  const signatureBounds = await page.getByRole('tooltip').boundingBox();
+  expect((signatureBounds?.y ?? 0) + (signatureBounds?.height ?? 0)).toBeLessThanOrEqual(720);
+  expect(await page.getByRole('tooltip').evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (text: string) => Reflect.set(window, '__copiedCode', text) },
+    }),
+  );
+  await page.getByRole('button', { name: 'Copy code', exact: true }).first().click();
+  await expect(page.getByRole('status')).toHaveText('Code copied to clipboard.');
+  const copied = await page.evaluate(() => Reflect.get(window, '__copiedCode'));
+  expect(copied).toContain('const matches');
+  expect(copied).not.toContain('TYPE INFORMATION');
+  expect(copied).not.toContain('^?');
+  await page.screenshot({ path: 'test-results/docs-consistency.png', fullPage: false });
+});
+
+test('type tooltips fit the mobile viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/docs/v0/type-safety');
+  await page.waitForLoadState('networkidle');
+  const token = page.locator('.twoslash-hover').filter({ hasText: 'matches' }).first();
+  await token.scrollIntoViewIfNeeded();
+  await token.focus();
+  await expect(page.getByRole('tooltip')).toContainText('Product[]');
+  const bounds = await page.getByRole('tooltip').boundingBox();
+  expect(bounds?.x).toBeGreaterThanOrEqual(0);
+  expect((bounds?.x ?? 0) + (bounds?.width ?? 0)).toBeLessThanOrEqual(390);
+  expect((bounds?.y ?? 0) + (bounds?.height ?? 0)).toBeLessThanOrEqual(844);
+  await page.screenshot({ path: 'test-results/docs-mobile-tooltip.png', fullPage: false });
+});
+
+test('mobile demo preserves a chosen step while scrolling to the result', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('button', { name: 'Show this step' }).first().click();
+  await page.locator('.collection-heading').scrollIntoViewIfNeeded();
+  await expect(page.locator('.collection-heading')).toContainText('4 / 4 matching');
+  await expect(page.locator('.demo-code')).toContainText("query('all')");
 });

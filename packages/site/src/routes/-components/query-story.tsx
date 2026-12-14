@@ -11,19 +11,33 @@ export function QueryStory() {
   const matches = new Set(stage.run().map((item) => item.id));
 
   useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 761px)');
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          if (entry.isIntersecting && entry.target instanceof HTMLElement) {
+          if (desktop.matches && entry.isIntersecting && entry.target instanceof HTMLElement) {
             setActive(Number(entry.target.dataset.step));
           }
         }
       },
       { rootMargin: '-30% 0px -40% 0px' },
     );
-    story.current?.querySelectorAll('[data-step]').forEach((element) => observer.observe(element));
 
-    return () => observer.disconnect();
+    function observeDesktopSteps() {
+      observer.disconnect();
+
+      if (desktop.matches) {
+        story.current?.querySelectorAll('[data-step]').forEach((element) => observer.observe(element));
+      }
+    }
+
+    observeDesktopSteps();
+    desktop.addEventListener('change', observeDesktopSteps);
+
+    return () => {
+      observer.disconnect();
+      desktop.removeEventListener('change', observeDesktopSteps);
+    };
   }, []);
 
   return (

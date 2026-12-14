@@ -5,7 +5,7 @@
   "type": "module",
   "packageManager": "pnpm@10.12.1",
   "scripts": {
-    "dev": "pnpm --filter @jfdevelops/typed-natural-query-site dev",
+    "dev": "pnpm --filter typed-natural-query-site dev",
     "changeset": "changeset",
     "release": "node scripts/publish.mjs",
     "version-packages": "changeset version && pnpm install --lockfile-only && biome format --write .changeset package.json packages/core/package.json pnpm-lock.yaml",

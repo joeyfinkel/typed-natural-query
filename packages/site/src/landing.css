@@ -1,23 +1,16 @@
-@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap");
-
-:root {
-  --font-body: "DM Sans", sans-serif;
-  --font-mono: "SFMono-Regular", Consolas, monospace;
-}
-
 .landing {
   --lime: #c5f277;
   --ink: #e9ede4;
   --dim: #9da79b;
   background: #101711;
   color: var(--ink);
-  font-family: "DM Sans", sans-serif;
+  font-family: var(--font-body);
   overflow: clip;
 }
 .landing h1,
 .landing h2,
 .landing h3 {
-  font-family: "Space Grotesk", sans-serif;
+  font-family: var(--font-heading);
   letter-spacing: -0.055em;
   font-weight: 500;
 }

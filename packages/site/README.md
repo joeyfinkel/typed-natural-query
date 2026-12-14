@@ -1,6 +1,6 @@
 # typed-natural-query site
 
-Standalone React site with TanStack Start and the Fumadocs Spacious layout. The workspace package was scaffolded with `pnpm exec jfdevelops add package @jfdevelops/typed-natural-query-site --path packages/site --private --yes --conflicts keep`.
+Standalone React site with TanStack Start and the Fumadocs Spacious layout. The workspace package was scaffolded with `pnpm exec jfdevelops add package typed-natural-query-site --path packages/site --private --yes --conflicts keep`.
 
 Run `pnpm dev` from the workspace root to start the site; its predev script builds the library, generates the API reference, and compiles Markdown with checked Twoslash hovers. The site's `build` script generates and validates the docs, builds the client and SSR server, checks TypeScript, and verifies emitted hover content and the lazy docs chunk. Run the site's `start` script to serve the production build with Node. Its `test` script verifies the demo results; `test:browser` checks the production site with Microsoft Edge after a build.
 

@@ -51,10 +51,10 @@ for (const name of readdirSync('docs/v0').filter((name) => name.endsWith('.md'))
           transformers: [twoslash],
           meta: { __raw: token.info },
         })
-        .replaceAll('class="twoslash-hover"', 'class="twoslash-hover" tabindex="0"');
+        .replace(/class="twoslash-hover([^"]*)"/g, 'class="twoslash-hover$1" tabindex="0"');
       compiledBlocks.set(
         token,
-        `<div class="code-block"><span class="code-language">${markdown.utils.escapeHtml(language)}</span>${html}</div>`,
+        `<div class="code-block not-prose not-fumadocs-codeblock"><div class="code-toolbar"><span class="code-language">${markdown.utils.escapeHtml(language === 'ts' ? 'TypeScript' : language)}</span><button type="button" class="code-copy" data-copy-code aria-label="Copy code">Copy</button></div>${html}</div>`,
       );
     }
 
