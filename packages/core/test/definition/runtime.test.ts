@@ -58,6 +58,19 @@ describe('reusable query definitions', () => {
     expect(query('first where kind is web')?.id).toBe(1);
   });
 
+  it('treats explicitly undefined optional predicates as absent', () => {
+    const extras: { open?: (part: Part) => boolean } = {};
+
+    // Simulate consumers without exactOptionalPropertyTypes, where optional keys may contain undefined.
+    Reflect.set(extras, 'open', undefined);
+
+    const query = defineQuery<Part>()({ extras }).on([{ id: 1, archived: false, kind: 'web' }]);
+
+    expect(query('all')).toHaveLength(1);
+    // @ts-expect-error Optional predicates are never guaranteed vocabulary.
+    expect(() => query('where open')).toThrow(QuerySyntaxError);
+  });
+
   it('preserves grammar, parameters, and collection validation', () => {
     const query = definition.on([]);
 

@@ -72,6 +72,8 @@ interface Part {id: number; archived: boolean; kind: 'web' | 'backend'}
 const parts: Part[] = [];
 const definition = defineQuery<Part>()({extras: {open: part => !part.archived}});
 const conditional = defineQuery<Part>()(Math.random() > 0.5 ? {extras: {open: part => !part.archived}} : undefined);
+const optionalPredicates: {extras?: {open?: (part: Part) => boolean}} = {extras: {open: undefined}};
+defineQuery<Part>()(optionalPredicates).on(parts)('all');
 // @ts-expect-error conditional predicates are not guaranteed to be registered
 conditional.on(parts)('where open');
 // @ts-expect-error the class is exported only as a type; use the factory
@@ -106,10 +108,11 @@ query('where id is $id', surplus);
       join(consumer, 'consumer.mjs'),
       `
 import assert from 'node:assert/strict';
-import {createQuery, QueryParameterError} from 'typed-natural-query';
+import {createQuery, defineQuery, QueryParameterError} from 'typed-natural-query';
 import * as publicApi from 'typed-natural-query';
 assert.equal('QueryDefinition' in publicApi, false);
 const parts = [{id: 1, archived: false}];
+assert.deepEqual(defineQuery()({extras: {open: undefined}}).on(parts)('all'), parts);
 const query = createQuery(parts, {extras: {open: part => !part.archived}});
 assert.equal(query('first where open and id is $id', {id: 1}), parts[0]);
 assert.equal(createQuery({part: parts}).parts('any'), true);

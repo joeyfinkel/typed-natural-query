@@ -74,11 +74,18 @@ export function registerSources(context: unknown): RegisteredSource[] {
     const extras = new Map<string, (item: object) => boolean>();
 
     if (definition?.extras !== undefined) {
-      if (!isObject(definition.extras) || Object.values(definition.extras).some((extra) => typeof extra !== 'function')) {
+      if (
+        !isObject(definition.extras) ||
+        Object.values(definition.extras).some((extra) => extra !== undefined && typeof extra !== 'function')
+      ) {
         throw new QueryRegistrationError({ subject: name, reason: 'Extras must be named predicate functions.' });
       }
 
       for (const [key, predicate] of Object.entries(definition.extras)) {
+        if (predicate === undefined) {
+          continue;
+        }
+
         validateName(key, name);
 
         if (typeof predicate !== 'function') {
