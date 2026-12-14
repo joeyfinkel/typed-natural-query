@@ -19,7 +19,7 @@ function validateName(name: unknown, subject: string): asserts name is string {
   }
 }
 
-function readCollection(source: unknown, subject: string): readonly object[] {
+export function readCollection(source: unknown, subject: string): readonly object[] {
   try {
     const items: unknown = typeof source === 'function' ? source() : source;
 

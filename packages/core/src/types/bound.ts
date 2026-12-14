@@ -63,11 +63,11 @@ export type CheckedBoundQuery<Definition, Input extends string> =
 export type BoundParameters<Definition, Input extends string> = QueryParameters<Context<Definition>, Named<Input>>;
 export type BoundResult<Definition, Input extends string> = Input extends unknown ? QueryResult<Context<Definition>, Named<Input>> : never;
 
-export interface BoundQuery<Definition> {
+export interface BoundQuery<Definition, ResultDefinition = Definition> {
   <const Input extends string, const Given extends object>(
     expression: CheckedBoundQuery<Definition, Input>,
     ...args: QueryArguments<Context<Definition>, Named<NoInfer<Input>>, Given>
-  ): BoundResult<Definition, Input>;
+  ): BoundResult<ResultDefinition, Input>;
 }
 
 /** The registered query remains callable with an explicit subject. */

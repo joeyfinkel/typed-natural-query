@@ -50,21 +50,29 @@ type Continue<Item, Extras extends string, Rest extends string[], Prefix extends
 type ReadOperand<Item, Extras extends string, Expected, Rest extends string[], Prefix extends string, Parameters> = Rest extends [] | ['']
   ? Suggest<`${Prefix}${OperandSuggestions<Expected>}`>
   : Rest extends [infer Head extends string, ...infer Tail extends string[]]
-    ? Head extends `$${infer Name}`
+    ? Head extends `$${infer Name}?`
       ? IsIdentifier<Name> extends true
-        ? Continue<Item, Extras, Tail, `${Prefix}${Head} `, Parameters & Record<Name, Expected>>
+        ? Continue<Item, Extras, Tail, `${Prefix}${Head} `, Parameters & { [Key in Name]?: Expected | undefined }>
         : Tail extends []
           ? Suggest<`${Prefix}$`>
           : never
-      : [Literal<Head>] extends [never]
-        ? Tail extends []
-          ? Suggest<`${Prefix}${OperandSuggestions<Expected>}`>
-          : never
-        : MatchesLiteral<Head, Expected> extends true
-          ? Continue<Item, Extras, Tail, `${Prefix}${Head} `, Parameters>
+      : Head extends `$${infer Name}`
+        ? IsIdentifier<Name> extends true
+          ?
+              | Continue<Item, Extras, Tail, `${Prefix}${Head} `, Parameters & Record<Name, Expected>>
+              | (Tail extends [] ? Suggest<`${Prefix}$${Name}?`> : never)
           : Tail extends []
+            ? Suggest<`${Prefix}$`>
+            : never
+        : [Literal<Head>] extends [never]
+          ? Tail extends []
             ? Suggest<`${Prefix}${OperandSuggestions<Expected>}`>
             : never
+          : MatchesLiteral<Head, Expected> extends true
+            ? Continue<Item, Extras, Tail, `${Prefix}${Head} `, Parameters>
+            : Tail extends []
+              ? Suggest<`${Prefix}${OperandSuggestions<Expected>}`>
+              : never
     : never;
 
 type ReadOperator<

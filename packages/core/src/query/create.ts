@@ -8,7 +8,7 @@ import { registerSources } from './registry.js';
 
 import { executeQuery } from '../runtime/execute.js';
 
-import { parseQuery } from '../runtime/parse.js';
+import { parseQuery, type ParsedQuery } from '../runtime/parse.js';
 
 import { QuerySyntaxError } from '../errors.js';
 
@@ -100,13 +100,21 @@ export function createQuery(input: unknown, options?: unknown): unknown {
   }
 
   const sources = registerSources(input);
+  const cache = new Map<string, ParsedQuery>();
 
   function query(expression: unknown, ...args: unknown[]) {
     if (typeof expression !== 'string') {
       throw new QuerySyntaxError({ expression, reason: 'Expected a query string.' });
     }
 
-    return executeQuery(parseQuery(expression, sources), args);
+    let parsed = cache.get(expression);
+
+    if (!parsed) {
+      parsed = parseQuery(expression, sources);
+      cache.set(expression, parsed);
+    }
+
+    return executeQuery(parsed, args);
   }
 
   for (const source of sources) {

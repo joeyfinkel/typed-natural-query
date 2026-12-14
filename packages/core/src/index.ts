@@ -1,4 +1,6 @@
 export { createQuery } from './query/create.js';
+export { defineQuery } from './query/define.js';
+export type { QueryDefinition } from './query/define.js';
 export { QueryError, QueryEvaluationError, QueryParameterError, QueryRegistrationError, QuerySyntaxError } from './errors.js';
 export type { Collection, CollectionItem } from './types/query.js';
 export type {

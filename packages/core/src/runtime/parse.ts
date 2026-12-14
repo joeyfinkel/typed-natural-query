@@ -6,7 +6,7 @@ import type { RegisteredSource } from '../query/registry.js';
 
 import { tokenize, type Token } from './tokenize.js';
 
-export type OperandValue = { kind: 'literal'; value: PrimitiveValue } | { kind: 'parameter'; name: string };
+export type OperandValue = { kind: 'literal'; value: PrimitiveValue } | { kind: 'parameter'; name: string; optional: boolean };
 export type Clause =
   | { kind: 'extra'; name: string; negate: boolean }
   | { kind: 'comparison'; field: string; operator: RuntimeOperator; operand?: OperandValue };
@@ -52,13 +52,14 @@ function readOperand(token: Token | undefined, expression: string): OperandValue
   }
 
   if (token.text.startsWith('$')) {
-    const name = token.text.slice(1);
+    const optional = token.text.endsWith('?');
+    const name = token.text.slice(1, optional ? -1 : undefined);
 
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
       throw new QuerySyntaxError({ expression, position: token.position, reason: 'Invalid parameter name.' });
     }
 
-    return { kind: 'parameter', name };
+    return { kind: 'parameter', name, optional };
   }
 
   if (token.text === 'true' || token.text === 'false') {

@@ -2,17 +2,23 @@ import { executeQuery } from '../runtime/execute.js';
 
 import { QuerySyntaxError } from '../errors.js';
 
-import { parseQuery } from '../runtime/parse.js';
+import { parseQuery, type ParsedQuery } from '../runtime/parse.js';
 
 import type { RegisteredSource } from './registry.js';
 
 import { tokenize } from '../runtime/tokenize.js';
 
 /** Maps the public source-free grammar to the shared parser without rebuilding operands. */
-export function bindSource(source: RegisteredSource) {
+export function bindSource(source: RegisteredSource, cache = new Map<string, Omit<ParsedQuery, 'source'>>()) {
   function query(expression: unknown, ...args: unknown[]): unknown {
     if (typeof expression !== 'string') {
       throw new QuerySyntaxError({ expression, reason: 'Expected a query string.' });
+    }
+
+    const cached = cache.get(expression);
+
+    if (cached) {
+      return executeQuery({ ...cached, source }, args);
     }
 
     const first = tokenize(expression)[0];
@@ -44,7 +50,11 @@ export function bindSource(source: RegisteredSource) {
     const translated = `${header}${remaining}`;
 
     try {
-      return executeQuery(parseQuery(translated, [source]), args);
+      const parsed = parseQuery(translated, [source]);
+
+      cache.set(expression, { operation: parsed.operation, clauses: parsed.clauses });
+
+      return executeQuery(parsed, args);
     } catch (error) {
       if (error instanceof QuerySyntaxError) {
         const position = error.context.position;

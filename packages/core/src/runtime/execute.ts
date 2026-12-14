@@ -12,7 +12,6 @@ function parameterNames(query: ParsedQuery) {
 
 function parametersFor(query: ParsedQuery, args: unknown[]): ReadonlyMap<string, unknown> {
   const names = parameterNames(query);
-  const input = args[0];
 
   if (names.size === 0) {
     if (args.length !== 0) {
@@ -22,20 +21,30 @@ function parametersFor(query: ParsedQuery, args: unknown[]): ReadonlyMap<string,
     return new Map();
   }
 
-  if (args.length !== 1 || typeof input !== 'object' || input === null || Array.isArray(input)) {
+  const hasRequired = query.clauses.some(
+    (clause) => clause.kind === 'comparison' && clause.operand?.kind === 'parameter' && !clause.operand.optional,
+  );
+  const input = !hasRequired && args[0] === undefined ? {} : args[0];
+
+  if ((hasRequired && args.length !== 1) || args.length > 1 || typeof input !== 'object' || input === null || Array.isArray(input)) {
     throw new QueryParameterError({ parameter: '', reason: 'Expected exactly one parameter object.' });
   }
 
   const values = new Map<string, unknown>();
 
   for (const name of names) {
-    if (!Object.hasOwn(input, name)) {
+    const required = query.clauses.some(
+      (clause) =>
+        clause.kind === 'comparison' && clause.operand?.kind === 'parameter' && clause.operand.name === name && !clause.operand.optional,
+    );
+
+    if (!Object.hasOwn(input, name) && required) {
       throw new QueryParameterError({ parameter: name, reason: 'Required parameter is missing.' });
     }
 
-    const value: unknown = Reflect.get(input, name);
+    const value: unknown = Object.hasOwn(input, name) ? Reflect.get(input, name) : undefined;
 
-    if (!isPrimitive(value)) {
+    if (!(value === undefined && !required) && !isPrimitive(value)) {
       throw new QueryParameterError({ parameter: name, reason: 'Value operators require a present, finite primitive operand.' });
     }
 
@@ -52,6 +61,10 @@ function parametersFor(query: ParsedQuery, args: unknown[]): ReadonlyMap<string,
     if (clause.kind === 'comparison' && clause.operand?.kind === 'parameter') {
       const expected = operandType(clause.operator);
       const name = clause.operand.name;
+
+      if (clause.operand.optional && values.get(name) === undefined) {
+        continue;
+      }
 
       if (expected && typeof values.get(name) !== expected) {
         throw new QueryParameterError({ parameter: name, reason: `Operator "${clause.operator}" requires a ${expected} operand.` });
@@ -78,6 +91,11 @@ function matches(item: object, clause: Clause, query: ParsedQuery, parameters: R
 
     const operand = clause.operand;
     const right = operand?.kind === 'parameter' ? parameters.get(operand.name) : operand?.value;
+
+    if (operand?.kind === 'parameter' && operand.optional && right === undefined) {
+      return true;
+    }
+
     const left: unknown = Reflect.get(item, clause.field);
 
     return compare(left, clause.operator, right);
