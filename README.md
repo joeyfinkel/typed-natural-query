@@ -1,5 +1,9 @@
 # typed-natural-query
 
+A fun TypeScript experiment: register data and domain vocabulary through a higher-order function, then query it with type-checked English-like strings such as `parts where open and kind is web`.
+
+Start with the [project goals](planning/goals.md) and [project plan](planning/plan.md). The package currently contains starter code.
+
 Workspace generated with @jfdevelops/cli.
 
 - `packages/core`: typed-natural-query
