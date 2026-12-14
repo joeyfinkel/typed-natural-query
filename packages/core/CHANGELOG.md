@@ -1,5 +1,21 @@
 # typed-natural-query
 
+## 0.4.0
+
+### Minor Changes
+
+- 4b3ab6f: Add reusable query definitions with subtype-preserving collection bindings, cache parsed expressions, and support optional `$name?` parameters that skip conditions when omitted or undefined.
+
+### Patch Changes
+
+- d03442c: Read inherited parameter getters instead of silently omitting optional filters. Limit definition, standalone binding, and registry parse caches to 256 expressions each, evicting the least recently used expression when full.
+- b0b24cf: Document factory arguments, definition bindings, callable query parameters, and internal query execution arguments in JSDoc for editor hovers and generated declarations.
+- 494bcc4: Reject queries that reference predicates not guaranteed by optional definition options or optional extras keys. Reject incompatible repeated parameter constraints instead of allowing the required argument to be omitted. Document reusable definitions, optional parameters, and React memoization.
+- 049efa0: Move query definitions, collection bindings, and registry execution into internal classes that own their sources and parse caches. Applications continue using the existing factories and callable query API.
+- e9ecef2: Organize query binding, runtime evaluation, and compile-time checking into dedicated internal modules without changing public imports.
+- 1e624f7: Consolidate runtime and compile-time operators into one module. Derive accepted operator phrases, field compatibility, operand types, and operand presence from a shared vocabulary while preserving query behavior.
+- 47af227: Treat explicitly undefined optional predicates as absent during registration, including for consumers without exactOptionalPropertyTypes enabled.
+
 ## 0.3.1
 
 ### Patch Changes
