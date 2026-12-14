@@ -1,6 +1,8 @@
 import { describe, expect, expectTypeOf, it } from 'vite-plus/test';
 
-import { createQuery, QueryEvaluationError, QueryParameterError, QuerySyntaxError } from '../src/index.js';
+import { QueryEvaluationError, QueryParameterError, QuerySyntaxError } from '../src/index.js';
+
+import { createContextQuery as createQuery } from './helpers/context-query.js';
 
 interface Part {
   id: string;

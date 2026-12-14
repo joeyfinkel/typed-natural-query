@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 
-import { createQuery } from '../src/index.js';
+import { createContextQuery as createQuery } from './helpers/context-query.js';
 
 describe('review regression contracts', () => {
   it('allows a field comparison and an extra with the same name to coexist', () => {

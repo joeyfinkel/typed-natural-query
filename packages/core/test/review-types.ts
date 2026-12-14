@@ -1,6 +1,8 @@
 import { expectTypeOf } from 'vite-plus/test';
 
-import { createQuery, type CheckedQuery, type QueryParameters, type QueryResult } from '../src/index.js';
+import { createContextQuery as createQuery } from './helpers/context-query.js';
+
+import type { CheckedQuery, QueryParameters, QueryResult } from '../src/types.js';
 
 import type { IsConcrete } from '../src/syntax.js';
 

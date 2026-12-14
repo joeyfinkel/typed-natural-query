@@ -9,12 +9,12 @@ This design extends [the goals](goals.md) and [the plan](plan.md). Implemented b
 Use `$paramName` in query strings and ordinary property names in the argument object:
 
 ```ts
-query('first part where id is $id', { id: partId });
-query('parts where not open');
-query('parts where kind is not web');
+query('first where id is $id', { id: partId });
+query('where not open');
+query('where kind is not web');
 ```
 
-Extras are registered boolean predicates. `not open` negates the result of `open`; it is distinct from the `no parts` operation, which checks whether the entire filtered result is empty. Negation binds to the immediately following extra or comparison, not to the rest of the conjunction. General `not` before arbitrary expressions is outside this proposal.
+Extras are registered boolean predicates. `not open` negates the result of `open`; it is distinct from the `none` operation, which checks whether the entire filtered result is empty. Negation binds to the immediately following extra or comparison, not to the rest of the conjunction. General `not` before arbitrary expressions is outside this proposal.
 
 ## Implemented built-in vocabulary
 
@@ -42,11 +42,11 @@ For correlated field comparisons, validate the referenced field's type against t
 ## Operator-specific inference
 
 ```ts
-query('parts where kind is $kind', { kind: 'web' });
-query('parts where name starts with $prefix', { prefix: 'web-' });
-query('parts where priority is at least $minimum', { minimum: 3 });
-query('parts where tags contains $tag', { tag: 'featured' });
-query('parts where tags is not empty');
+query('where kind is $kind', { kind: 'web' });
+query('where name starts with $prefix', { prefix: 'web-' });
+query('where priority is at least $minimum', { minimum: 3 });
+query('where tags contains $tag', { tag: 'featured' });
+query('where tags is not empty');
 ```
 
 These examples assume matching fields exist in the registered part type. Equality against `kind: 'web' | 'backend'` accepts only that union. A prefix comparison against the same field accepts any string. A threshold comparison against `priority: 1 | 2 | 3` accepts any number. Array membership against `tags: readonly ('featured' | 'internal')[]` accepts only the element union. Unsupported operators must be rejected, such as `archived is greater than 3` for a boolean field.
@@ -63,7 +63,7 @@ Expose specialized operators only when every non-nullish member of the declared 
 
 ## Implemented filter grammar
 
-The filter layer accepts an operation and subject, optionally followed by `where` and one or more clauses joined with `and`. A clause is an extra, `not` followed by an extra, or a field followed by a supported operator and its operand when required. Nested scopes and dotted field references are implemented in a later layer.
+Select the source before calling. A bound expression starts with `where`, or `all`, `first`, `any`, or `none` optionally followed by `where` and one or more clauses joined with `and`. A clause is an extra, `not` followed by an extra, or a field followed by a supported operator and its operand when required. Nested scopes and dotted field references are implemented in a later layer.
 
 Names and parameters use ASCII identifiers matching `[A-Za-z_][A-Za-z0-9_]*`. Keywords are case-sensitive. Spaces, tabs, carriage returns, and newlines separate tokens; surrounding and repeated whitespace are accepted. Single- and double-quoted string values support escaped quotes, backslashes, and `\n`, `\r`, and `\t`. Unquoted values cannot contain dots or reserved grammar words. Decimal numbers may have a leading minus and a fractional part; exponent notation, a leading plus, and leading-zero integers are not numeric syntax. Quote numeric-looking text when it is intended as a string.
 
@@ -73,19 +73,19 @@ Only complete single-literal queries are callable. Narrow a union of query expre
 
 Completion must follow the operator's grammar state as well as the field type:
 
-| Input at the cursor                 | Intended continuation                                    |
-| ----------------------------------- | -------------------------------------------------------- |
-| `parts where `                      | Fields, extras, and `not` when extras exist              |
-| `parts where not `                  | Registered extras such as `open`                         |
-| `parts where priority `             | `is`                                                     |
-| `parts where priority is `          | Numeric operand entry, `not`, `greater`, `less`, or `at` |
-| `parts where priority is greater `  | `than`                                                   |
-| `parts where priority is at `       | `least` or `most`                                        |
-| `parts where priority is at least ` | Numeric operand or `$parameter` entry                    |
-| `parts where name `                 | `is`, `contains`, `starts`, or `ends`                    |
-| `parts where name starts `          | `with`                                                   |
-| `parts where tags does `            | `not`                                                    |
-| `parts where tags does not `        | `contain`                                                |
+| Input at the cursor           | Intended continuation                                    |
+| ----------------------------- | -------------------------------------------------------- |
+| `where `                      | Fields, extras, and `not` when extras exist              |
+| `where not `                  | Registered extras such as `open`                         |
+| `where priority `             | `is`                                                     |
+| `where priority is `          | Numeric operand entry, `not`, `greater`, `less`, or `at` |
+| `where priority is greater `  | `than`                                                   |
+| `where priority is at `       | `least` or `most`                                        |
+| `where priority is at least ` | Numeric operand or `$parameter` entry                    |
+| `where name `                 | `is`, `contains`, `starts`, or `ends`                    |
+| `where name starts `          | `with`                                                   |
+| `where tags does `            | `not`                                                    |
+| `where tags does not `        | `contain`                                                |
 
 These are next-token descriptions; the language-service prototype must verify actual completion entries and replacement spans. Literal suggestions, parameter entry, nullish branches, partial tokens, and multiword operators must coexist without accepting invalid complete expressions. A completed operand or no-operand operator allows a conjunction; `and` inside a quoted value must remain part of the value.
 

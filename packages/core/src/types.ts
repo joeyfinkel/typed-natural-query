@@ -12,14 +12,24 @@ export type CollectionItem<Source> = Source extends () => readonly (infer Item)[
 
 type SourceOf<Definition> = Definition extends { collection: infer Source } ? Source : Definition;
 type Subject<Context> = ConcreteKeys<Extract<keyof Context, string>>;
-type Plural<Context, Name extends Subject<Context>> = Context[Name] extends { plural: infer Name extends string } ? Name : `${Name}s`;
+type Plural<Context, Name extends Subject<Context>> = Context[Name] extends Collection
+  ? `${Name}s`
+  : Context[Name] extends { plural: infer Plural extends string }
+    ? Plural
+    : `${Name}s`;
 type Extras<Definition> = Definition extends { extras: infer Predicates } ? ConcreteKeys<Extract<keyof Predicates, string>> : never;
 
-export type CheckedRegistration<Definition> = Definition extends { plural: infer Name extends string }
-  ? IsConcrete<Name> extends true
-    ? unknown
-    : never
-  : unknown;
+export type CheckedRegistration<Definition> = Definition extends Collection
+  ? unknown
+  : 'plural' extends keyof Definition
+    ? Definition extends { plural: infer Name extends string }
+      ? true extends IsUnion<Name>
+        ? never
+        : IsConcrete<Name> extends true
+          ? unknown
+          : never
+      : never
+    : unknown;
 
 /** Finite subject/operation headers. CheckedQuery validates the supplied filter expression lazily. */
 export type QueryExpression<Context> = {
