@@ -96,7 +96,10 @@ async function main() {
     throw new Error('Expected a GitHub Actions output file.');
   }
 
-  appendFileSync(process.env.GITHUB_OUTPUT, `publish=${release.publish}\nversion=${release.version}\ndist-tag=${release.distTag}\n`);
+  appendFileSync(
+    process.env.GITHUB_OUTPUT,
+    `publish=${release.publish}\nrelease=${intent.publish}\nversion=${release.version}\ndist-tag=${release.distTag}\n`,
+  );
   console.log(release.reason);
 }
 

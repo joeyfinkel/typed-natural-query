@@ -77,6 +77,7 @@ test('the workflow entry point skips unchanged/default-branch initialization and
   try {
     execFileSync(process.execPath, ['scripts/release.mjs'], { env });
     assert.match(readFileSync(output, 'utf8'), /publish=false/);
+    assert.match(readFileSync(output, 'utf8'), /release=false/);
     execFileSync(process.execPath, ['scripts/release.mjs'], { env: { ...env, BEFORE_SHA: '0'.repeat(40) } });
     assert.match(readFileSync(output, 'utf8'), /publish=false/);
     assert.notEqual(spawnSync(process.execPath, ['scripts/release.mjs'], { env: { ...env, GITHUB_REF_NAME: 'feature' } }).status, 0);
