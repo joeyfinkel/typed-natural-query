@@ -14,5 +14,5 @@
     "resolveJsonModule": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["src", "vite.config.ts", "test", "e2e", "playwright.config.ts"]
+  "include": ["src", "vite.config.ts", "test", "e2e", "playwright.config.ts", "worker-configuration.d.ts"]
 }

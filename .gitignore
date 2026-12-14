@@ -12,3 +12,9 @@ packages/site/.output/
 packages/site/.nitro/
 packages/site/test-results/
 packages/site/playwright-report/
+
+packages/site/.wrangler/
+packages/site/.dev.vars*
+packages/site/.env
+packages/site/.env.local
+packages/site/worker-configuration.d.ts

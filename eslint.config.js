@@ -9,6 +9,8 @@ export default [
       '**/.output/**',
       '**/.nitro/**',
       '**/.tanstack/**',
+      '**/.wrangler/**',
+      '**/worker-configuration.d.ts',
       '**/routeTree.gen.ts',
       '.agents/skills/**',
       '.claude/skills/**',

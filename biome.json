@@ -20,7 +20,9 @@
       "!**/.source",
       "!**/.tanstack",
       "!**/test-results",
-      "!**/playwright-report"
+      "!**/playwright-report",
+      "!**/.wrangler",
+      "!packages/site/worker-configuration.d.ts"
     ]
   },
   "formatter": {

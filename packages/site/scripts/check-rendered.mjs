@@ -8,9 +8,12 @@ assert.ok(html.includes('twoslash-hover'), 'The built docs must render hoverable
 assert.ok(html.includes('twoslash-query'), 'The built docs must render inferred type queries.');
 assert.ok(html.includes('twoslash-popup-container'), 'Hover information must include its tooltip content.');
 assert.ok(existsSync('docs/v0/getting-started.md'), 'Generating the reference must preserve authored pages.');
-assert.ok(existsSync('.output/server/index.mjs'), 'The build must emit a production SSR server.');
+const worker = JSON.parse(readFileSync('dist/server/wrangler.json', 'utf8'));
+assert.equal(worker.name, 'typed-natural-query-site');
+assert.ok(existsSync(`dist/server/${worker.main}`), 'The build must emit the Worker SSR entry.');
+assert.ok(worker.assets?.directory, 'The deployment must include the client assets.');
 assert.ok(
-  readdirSync('.output/public/assets').some((name) => name.startsWith('docs-') && name.endsWith('.js')),
+  readdirSync('dist/client/assets').some((name) => name.startsWith('docs-') && name.endsWith('.js')),
   'Documentation must have a separate lazy chunk.',
 );
-console.log('SSR server, lazy documentation, hover types, and authored page preservation passed.');
+console.log('Worker SSR entry, client assets, lazy documentation, hover types, and authored page preservation passed.');

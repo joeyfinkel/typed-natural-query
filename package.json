@@ -15,7 +15,8 @@
     "test:ci": "node --test scripts/*.test.mjs",
     "check:package": "node scripts/check-package.mjs",
     "format": "biome format --write . && eslint --fix .",
-    "format:check": "biome format . && eslint ."
+    "format:check": "biome format . && eslint .",
+    "deploy:site": "pnpm --filter typed-natural-query-site deploy"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.4",
