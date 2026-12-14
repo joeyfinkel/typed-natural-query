@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
-
 import { Link } from '@tanstack/react-router';
 
-import { MenuIcon } from './menu-icon';
+import { useEffect, useRef, useState } from 'react';
 
 import navigation from '../generated/navigation.json';
+
+import { MenuIcon } from './menu-icon';
 
 export function SiteMenu() {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -73,10 +73,10 @@ export function SiteMenu() {
               The idea
             </Link>
             <Link to="/docs/v0/$slug" params={{ slug: 'getting-started' }} onClick={closeMenu}>
-              Get started ↗
+              Get started
             </Link>
             <a href="https://github.com/joeyfinkel/typed-natural-query" onClick={closeMenu}>
-              GitHub ↗
+              GitHub
             </a>
           </nav>
           <div className="site-menu-section">

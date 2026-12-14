@@ -10,9 +10,10 @@ on:
 permissions:
   contents: read
 
-# A newer push to a pull request cancels the run it replaces.
+# A newer push to a pull request cancels the run it replaces. Callers such as
+# Release and Deploy site get their own group, so they don't cancel each other.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

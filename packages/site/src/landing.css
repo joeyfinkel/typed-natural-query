@@ -291,9 +291,6 @@
   font-size: 10px;
   margin-top: 2px;
 }
-.match-mark {
-  color: var(--lime);
-}
 .result-line {
   display: flex;
   gap: 20px;
