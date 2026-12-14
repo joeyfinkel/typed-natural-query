@@ -65,7 +65,7 @@ Use registered extras, `not` before an extra, field comparisons, and `and` conju
 
 Primitive fields support `is` and `is not`. Strings add `contains`, `starts with`, and `ends with`; numbers add `is greater than`, `is less than`, `is at least`, and `is at most`. Primitive arrays support membership with `contains` or `does not contain`; arrays support `is empty` and `is not empty`. Optional or nullable fields expose explicit absence checks. Value comparisons, including negative comparisons, do not match null or missing values.
 
-Use `$name` for dynamic operands. Its argument object is required only when references occur, has operator-inferred value types, and rejects unreferenced keys even through variables or union object types. Quoted `$name` is literal text. Both public entry points use the same parameter rules.
+Use `$name` for required dynamic operands and `$name?` for optional operands. An omitted or undefined optional operand skips its condition; null does not skip validation. The parameter object can be omitted when every operand is optional. Parameter values have operator-inferred types, and unreferenced keys are rejected even through variables or union object types. Quoted `$name` and `$name?` are literal text. All query entry points use the same parameter rules.
 
 Both quote styles allow spaces and reserved words in strings, with escaped quotes, backslashes, and `\n`, `\r`, and `\t`. Bare strings, booleans, and finite decimal numbers with an optional minus are supported. Equivalent decimal spellings preserve numeric-literal inference. Names and keywords are case-sensitive; repeated and surrounding whitespace is accepted. Exponents and a leading plus are not numeric syntax. Quote literal values containing dots; field references belong to the later nesting layer.
 
@@ -74,3 +74,47 @@ IntelliSense starts with `where`, `all`, `first`, `any`, and `none`, then follow
 Runtime registration, syntax, parameter, and evaluation failures use the exported `QueryError` family from `@jfdevelops/create-error`. Original source and predicate failure causes are retained. Syntax errors refer to the caller's source-free expression. Runtime parsing cannot reconstruct erased TypeScript fields or literal unions from empty collections.
 
 Collection-specific operator overrides, correlated nested scopes, and `query.builder` remain required future layers; their API examples in the planning docs are not implemented exports.
+
+## Reusable definitions
+
+Define a vocabulary once, then bind collections with `on`. Queries are checked against the concrete shape while results preserve the caller's item subtype, including inside generic functions. Parsed expressions are cached per definition; collections and parameter values are read on each execution.
+
+```ts
+import { defineQuery } from 'typed-natural-query';
+
+interface Part {
+  id: number;
+  archived: boolean;
+  kind: 'web' | 'backend';
+}
+
+const partQueries = defineQuery<Part>()({
+  extras: { open: (part) => !part.archived },
+});
+
+function selectedPart<T extends Part>(parts: readonly T[], id?: number): T | undefined {
+  return partQueries.on(parts)('first where open and id is $id?', { id });
+}
+```
+
+## Using with React
+
+Keep the definition at module scope and memoize filtering with `useMemo` when useful. Replace the collection when its contents change so React can invalidate the memoized result.
+
+```tsx
+import { useMemo } from 'react';
+
+function OpenParts({ parts }: { parts: readonly Part[] }) {
+  const open = useMemo(() => partQueries.on(parts)('where open'), [parts]);
+
+  return (
+    <ul>
+      {open.map((part) => (
+        <li key={part.id}>{part.kind}</li>
+      ))}
+    </ul>
+  );
+}
+```
+
+This example uses `Part` and `partQueries` from the preceding section. Core queries require no React adapter.

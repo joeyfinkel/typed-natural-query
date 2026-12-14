@@ -2,7 +2,7 @@ import ts from 'typescript';
 
 import { describe, expect, it } from 'vite-plus/test';
 
-import { createService, fixturePath } from './helpers/language-service.js';
+import { createService, fixturePath } from '../helpers/language-service.js';
 
 const prelude = `
 import { createQuery } from '../src/index.js';

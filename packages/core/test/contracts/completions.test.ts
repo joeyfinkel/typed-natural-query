@@ -2,7 +2,7 @@ import ts from 'typescript';
 
 import { describe, expect, it } from 'vite-plus/test';
 
-import { createService, fixturePath } from './helpers/language-service.js';
+import { createService, fixturePath } from '../helpers/language-service.js';
 
 function completions(input: string) {
   const text = `import {createQuery} from '../src/index.js';

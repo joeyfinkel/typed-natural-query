@@ -1,4 +1,4 @@
-import { QueryEvaluationError, QueryRegistrationError } from './errors.js';
+import { QueryEvaluationError, QueryRegistrationError } from '../errors.js';
 
 export interface RegisteredSource {
   name: string;
@@ -19,7 +19,12 @@ function validateName(name: unknown, subject: string): asserts name is string {
   }
 }
 
-function readCollection(source: unknown, subject: string): readonly object[] {
+/**
+ * Read and validate a dense collection of objects.
+ * @param source - Array or getter to read for this execution.
+ * @param subject - Registered name used in evaluation errors.
+ */
+export function readCollection(source: unknown, subject: string): readonly object[] {
   try {
     const items: unknown = typeof source === 'function' ? source() : source;
 
@@ -41,6 +46,10 @@ function readCollection(source: unknown, subject: string): readonly object[] {
   }
 }
 
+/**
+ * Validate source names, collection providers, and extra predicates.
+ * @param context - Registry keyed by singular source names.
+ */
 export function registerSources(context: unknown): RegisteredSource[] {
   if (!isObject(context)) {
     throw new QueryRegistrationError({ subject: '', reason: 'Expected a source registry object.' });
@@ -65,11 +74,18 @@ export function registerSources(context: unknown): RegisteredSource[] {
     const extras = new Map<string, (item: object) => boolean>();
 
     if (definition?.extras !== undefined) {
-      if (!isObject(definition.extras) || Object.values(definition.extras).some((extra) => typeof extra !== 'function')) {
+      if (
+        !isObject(definition.extras) ||
+        Object.values(definition.extras).some((extra) => extra !== undefined && typeof extra !== 'function')
+      ) {
         throw new QueryRegistrationError({ subject: name, reason: 'Extras must be named predicate functions.' });
       }
 
       for (const [key, predicate] of Object.entries(definition.extras)) {
+        if (predicate === undefined) {
+          continue;
+        }
+
         validateName(key, name);
 
         if (typeof predicate !== 'function') {

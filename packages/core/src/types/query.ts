@@ -1,4 +1,4 @@
-import type { Conditions, Suggest, Valid } from './condition-types.js';
+import type { Conditions, Suggest, Valid } from './conditions.js';
 
 import type { ConcreteKeys, IsConcrete, Tokens } from './syntax.js';
 
@@ -17,7 +17,14 @@ type Plural<Context, Name extends Subject<Context>> = Context[Name] extends Coll
   : Context[Name] extends { plural: infer Plural extends string }
     ? Plural
     : `${Name}s`;
-type Extras<Definition> = Definition extends { extras: infer Predicates } ? ConcreteKeys<Extract<keyof Predicates, string>> : never;
+type GuaranteedKeys<Value, Key extends keyof Value = keyof Value> = Key extends unknown
+  ? {} extends Pick<Value, Key>
+    ? never
+    : Key
+  : never;
+type Extras<Definition> = Definition extends { extras: infer Predicates }
+  ? ConcreteKeys<Extract<GuaranteedKeys<Predicates>, string>>
+  : never;
 
 type InvalidDefinition<Definition> = Definition extends Collection
   ? never
@@ -131,14 +138,21 @@ export type QueryParameters<Context, Input extends string> = [Accepted<Analysis<
     : {};
 
 type KeysOfUnion<Value> = Value extends unknown ? keyof Value : never;
+type RequiredKeys<Value> = { [Key in keyof Value]-?: {} extends Pick<Value, Key> ? never : Key }[keyof Value];
 
 export type QueryArguments<Context, Input extends string, Given extends object> = keyof QueryParameters<Context, Input> extends never
   ? []
-  : [
-      parameters: Given &
-        QueryParameters<Context, Input> &
-        Record<Exclude<KeysOfUnion<Given>, keyof QueryParameters<Context, Input>>, never>,
-    ];
+  : RequiredKeys<QueryParameters<Context, Input>> extends never
+    ? [
+        parameters?: Given &
+          QueryParameters<Context, Input> &
+          Record<Exclude<KeysOfUnion<Given>, keyof QueryParameters<Context, Input>>, never>,
+      ]
+    : [
+        parameters: Given &
+          QueryParameters<Context, Input> &
+          Record<Exclude<KeysOfUnion<Given>, keyof QueryParameters<Context, Input>>, never>,
+      ];
 
 type QueryHead<Words extends string[]> = Words extends [infer Head extends string, ...infer Tail extends string[]]
   ? Head extends 'first' | 'any' | 'no'

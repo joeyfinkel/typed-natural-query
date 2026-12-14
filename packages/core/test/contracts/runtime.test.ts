@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 
-import { createQuery, QueryEvaluationError, QuerySyntaxError } from '../src/index.js';
+import { createQuery, QueryEvaluationError, QuerySyntaxError } from '../../src/index.js';
 
 describe('remaining Pullfrog contracts', () => {
   it('binds inherited collection getters as configured single sources', () => {

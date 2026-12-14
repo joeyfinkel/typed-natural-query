@@ -1,6 +1,6 @@
 import type { IsConcrete, Space } from './syntax.js';
 
-import type { CheckedQuery, CheckedRegistryDefinition, Collection, QueryArguments, QueryParameters, QueryResult } from './types.js';
+import type { CheckedQuery, CheckedRegistryDefinition, Collection, QueryArguments, QueryParameters, QueryResult } from './query.js';
 
 export type QueryStart = 'where' | 'all' | 'first' | 'any' | 'none';
 type TrimStart<Text extends string> = Text extends `${Space}${infer Rest}` ? TrimStart<Rest> : Text;
@@ -63,15 +63,27 @@ export type CheckedBoundQuery<Definition, Input extends string> =
 export type BoundParameters<Definition, Input extends string> = QueryParameters<Context<Definition>, Named<Input>>;
 export type BoundResult<Definition, Input extends string> = Input extends unknown ? QueryResult<Context<Definition>, Named<Input>> : never;
 
-export interface BoundQuery<Definition> {
+export interface BoundQuery<Definition, ResultDefinition = Definition> {
+  /**
+   * Evaluate a source-free query against the bound collection.
+   * @param expression - A checked query starting with where, all, first, any, or none.
+   * @param args - The parameter object referenced by the expression; omit it when all parameters are optional or absent.
+   * @returns Matching items, the first match or undefined, or a boolean according to the operation.
+   */
   <const Input extends string, const Given extends object>(
     expression: CheckedBoundQuery<Definition, Input>,
     ...args: QueryArguments<Context<Definition>, Named<NoInfer<Input>>, Given>
-  ): BoundResult<Definition, Input>;
+  ): BoundResult<ResultDefinition, Input>;
 }
 
 /** The registered query remains callable with an explicit subject. */
 export interface ContextQuery<Definitions> {
+  /**
+   * Evaluate a query naming a registered source.
+   * @param expression - A checked query with a registered subject and optional conditions.
+   * @param args - The parameter object referenced by the expression; omit it when all parameters are optional or absent.
+   * @returns Matching items, the first match or undefined, or a boolean according to the operation.
+   */
   <const Input extends string, const Given extends object>(
     expression: CheckedQuery<Definitions, Input>,
     ...args: QueryArguments<Definitions, NoInfer<Input>, Given>

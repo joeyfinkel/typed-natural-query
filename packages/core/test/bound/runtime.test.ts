@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vite-plus/test';
 
-import { createQuery, QueryParameterError, QueryRegistrationError, QuerySyntaxError } from '../src/index.js';
+import { createQuery, QueryParameterError, QueryRegistrationError, QuerySyntaxError } from '../../src/index.js';
 
 interface Part {
   id: number;
@@ -107,7 +107,9 @@ describe('source-bound public queries', () => {
       Reflect.apply(query, undefined, ['first where id is']);
       expect.unreachable();
     } catch (error) {
-      expect(error).toMatchObject({ context: { expression: 'first where id is' } });
+      expect(error).toMatchObject({
+        context: { expression: 'first where id is' },
+      });
     }
   });
 

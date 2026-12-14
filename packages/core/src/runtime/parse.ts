@@ -1,12 +1,12 @@
-import { QuerySyntaxError } from './errors.js';
+import { QuerySyntaxError } from '../errors.js';
 
-import { operators, operandType, type PrimitiveValue, type RuntimeOperator } from './operators.js';
+import { operators, operandType, hasOperand, type PrimitiveValue, type RuntimeOperator } from '../operators.js';
 
-import type { RegisteredSource } from './registry.js';
+import type { RegisteredSource } from '../query/registry.js';
 
 import { tokenize, type Token } from './tokenize.js';
 
-export type OperandValue = { kind: 'literal'; value: PrimitiveValue } | { kind: 'parameter'; name: string };
+export type OperandValue = { kind: 'literal'; value: PrimitiveValue } | { kind: 'parameter'; name: string; optional: boolean };
 export type Clause =
   | { kind: 'extra'; name: string; negate: boolean }
   | { kind: 'comparison'; field: string; operator: RuntimeOperator; operand?: OperandValue };
@@ -52,13 +52,14 @@ function readOperand(token: Token | undefined, expression: string): OperandValue
   }
 
   if (token.text.startsWith('$')) {
-    const name = token.text.slice(1);
+    const optional = token.text.endsWith('?');
+    const name = token.text.slice(1, optional ? -1 : undefined);
 
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
       throw new QuerySyntaxError({ expression, position: token.position, reason: 'Invalid parameter name.' });
     }
 
-    return { kind: 'parameter', name };
+    return { kind: 'parameter', name, optional };
   }
 
   if (token.text === 'true' || token.text === 'false') {
@@ -80,6 +81,11 @@ function readOperand(token: Token | undefined, expression: string): OperandValue
   return { kind: 'literal', value: token.text };
 }
 
+/**
+ * Parse an expression against a registered vocabulary without reading collection data.
+ * @param expression - Query text including its subject and optional conditions.
+ * @param sources - Registered sources available to the expression.
+ */
 export function parseQuery(expression: string, sources: RegisteredSource[]): ParsedQuery {
   const tokens = tokenize(expression);
   let index = 0;
@@ -146,7 +152,7 @@ export function parseQuery(expression: string, sources: RegisteredSource[]): Par
 
       index += operator.split(' ').length;
 
-      if (/ (?:null|undefined|empty)$/.test(operator)) {
+      if (!hasOperand(operator)) {
         clauses.push({ kind: 'comparison', field: field.text, operator });
       } else {
         const operand = readOperand(tokens[index++], expression);
