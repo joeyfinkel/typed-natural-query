@@ -10,6 +10,8 @@ Workspace generated with @jfdevelops/cli.
 
 Packages build on their own until you link them with workspace dependencies.
 
-CI checks only the packages a change affects and the packages that depend on them.
+CI checks the affected packages and their dependents, then packs the npm archive and installs it into a clean consumer to verify its declarations and ESM exports. The verified archive is available as a CI artifact. Run `pnpm build` followed by `npm run check:package` to reproduce the package check locally.
 
-To release, update `packages/core/package.json` to the intended version, commit the change, and push a matching `v<version>` tag (for example, `v0.1.0`). The release workflow checks, builds, and publishes the package using npm Trusted Publishing. Stable versions use the `latest` dist-tag; prerelease versions use `next`.
+To release, update `packages/core/package.json` to the intended version and merge the change into the repository's default branch. The release workflow detects the version change, runs checks, verifies the packed consumer, and publishes that exact archive using npm Trusted Publishing. Stable versions use `latest`; prereleases use `next`. Unchanged or already-published versions are skipped. Matching `v<version>` tag releases remain supported.
+
+The npm package's Trusted Publisher must name `joeyfinkel/typed-natural-query` and the workflow filename `release.yml`. The workflow uses GitHub-hosted runners, Node 24, npm with OIDC support, and `id-token: write`; no npm token is stored in the repository. A fresh branch push does not auto-publish until a subsequent version-changing merge or an explicit matching tag.

@@ -8,6 +8,8 @@
     "build": "vp run -r build",
     "typecheck": "vp run -r typecheck",
     "test": "vp run -r test",
+    "test:ci": "node --test scripts/*.test.mjs",
+    "check:package": "node scripts/check-package.mjs",
     "format": "biome format --write . && eslint --fix .",
     "format:check": "biome format . && eslint ."
   },

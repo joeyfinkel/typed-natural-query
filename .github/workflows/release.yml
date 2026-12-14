@@ -2,57 +2,67 @@ name: Release
 
 on:
   push:
+    branches: ["**"]
     tags: ["v*"]
 
 permissions:
   contents: read
 
-concurrency:
-  group: npm-release
-  cancel-in-progress: false
-
 jobs:
   publish:
     name: Publish to npm
-    if: github.repository == 'joeyfinkel/typed-natural-query'
+    if: github.repository == 'joeyfinkel/typed-natural-query' && (github.ref_type == 'tag' || github.ref_name == github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    concurrency:
+      group: npm-release
+      cancel-in-progress: false
     permissions:
       contents: read
       id-token: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: voidzero-dev/setup-vp@v1.22.0
         with:
           node-version: "24"
           cache: true
-      - name: Validate release tag
+      - name: Select unpublished version change or matching tag
         id: release
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: |
-          node --input-type=module <<'NODE'
-          import { appendFileSync, readFileSync } from 'node:fs';
-
-          const { name, version } = JSON.parse(readFileSync('packages/core/package.json', 'utf8'));
-
-          if (name !== 'typed-natural-query' || process.env.RELEASE_TAG !== `v${version}`) {
-            throw new Error('The release tag must match the typed-natural-query package version.');
-          }
-
-          appendFileSync(process.env.GITHUB_OUTPUT, `dist-tag=${version.includes('-') ? 'next' : 'latest'}\n`);
-          NODE
+          BEFORE_SHA: ${{ github.event.before }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: node scripts/release.mjs
       - name: Check formatting
+        if: steps.release.outputs.publish == 'true'
         run: vp run format:check
       - name: Typecheck, test, and build
+        if: steps.release.outputs.publish == 'true'
         run: |
+          npm run test:ci
           vp run -r typecheck
           vp run -r test
           vp run -r build
       - name: Install npm with OIDC support
+        if: steps.release.outputs.publish == 'true'
         run: npm install --global npm@11.20.0
+      - name: Verify the archive that will be published
+        if: steps.release.outputs.publish == 'true'
+        id: package
+        env:
+          PACKAGE_OUTPUT_DIR: ${{ runner.temp }}/npm-package
+        run: npm run check:package
+      - uses: actions/upload-artifact@v7
+        if: steps.release.outputs.publish == 'true'
+        with:
+          name: npm-package
+          path: ${{ steps.package.outputs.archive }}
+          if-no-files-found: error
+          retention-days: 7
       - name: Publish
-        working-directory: packages/core
+        if: steps.release.outputs.publish == 'true'
         env:
           DIST_TAG: ${{ steps.release.outputs.dist-tag }}
-        run: npm publish --access public --provenance --ignore-scripts --tag "$DIST_TAG"
+          ARCHIVE: ${{ steps.package.outputs.archive }}
+        run: npm publish "$ARCHIVE" --access public --provenance --ignore-scripts --tag "$DIST_TAG"
