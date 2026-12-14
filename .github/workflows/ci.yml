@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: ["**"]
   pull_request:
 
 permissions:
@@ -16,6 +16,7 @@ concurrency:
 jobs:
   check:
     name: Check affected packages
+    if: github.event_name == 'pull_request' || github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -38,11 +39,26 @@ jobs:
             vite-task-${{ runner.os }}-${{ runner.arch }}-
       - name: Check formatting
         run: vp run format:check
+      - name: Test release and archive validation
+        run: npm run test:ci
       - name: Typecheck, test, and build affected packages
         env:
-          # A pull request compares with its base; a push to main compares with the commit before it.
+          # A pull request compares with its base; a default-branch push compares with its previous commit.
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: node scripts/run-affected.mjs typecheck test build
+      - name: Build package exports
+        run: vp run -r build
+      - name: Verify packed npm consumer
+        id: package
+        env:
+          PACKAGE_OUTPUT_DIR: ${{ runner.temp }}/npm-package
+        run: npm run check:package
+      - uses: actions/upload-artifact@v7
+        with:
+          name: npm-package
+          path: ${{ steps.package.outputs.archive }}
+          if-no-files-found: error
+          retention-days: 7
       - name: Save Vite Task cache
         if: success()
         uses: actions/cache/save@v6

@@ -1,3 +1,76 @@
 # typed-natural-query
 
-Workspace library generated with @jfdevelops/cli.
+An experimental query language with incremental TypeScript checking, source-specific vocabulary, and inferred result and parameter types. Select the source in the string or through a bound accessor.
+
+```ts
+import { createQuery } from 'typed-natural-query';
+
+const parts: { id: number; archived: boolean; kind: 'web' | 'backend' }[] = [{ id: 1, archived: false, kind: 'web' }];
+const query = createQuery(parts, {
+  extras: {
+    open: (part) => !part.archived,
+  },
+});
+
+query('where open and kind is web'); // Part-shaped array
+query('first where id is $id', { id: 1 }); // Item or undefined
+query('any where open'); // boolean
+query('none where kind is backend'); // boolean
+```
+
+An array or execution-time getter can be passed directly, with optional `extras`. A single-source configuration is also supported:
+
+```ts
+const query = createQuery({
+  collection: () => parts,
+  extras: {
+    open: (part) => !part.archived,
+  },
+});
+
+query('where open');
+```
+
+Register multiple sources to select a bound function by its plural accessor:
+
+```ts
+const queries = createQuery({
+  part: {
+    collection: parts,
+    extras: {
+      open: (part) => !part.archived,
+    },
+  },
+  person: {
+    collection: parts,
+    plural: 'people',
+  },
+});
+
+queries.parts('where open and kind is web');
+queries.people('first where id is $id', { id: 1 });
+queries('parts where open and kind is web');
+queries('first person where id is $id', { id: 1 });
+queries('any parts where open');
+queries('no parts where open');
+```
+
+Registry keys are singular. Accessors default to the key followed by `s`; literal `plural` overrides handle irregular or invariant names. Source configurations infer predicate item types from their sibling collection. The returned function accepts subject-based strings and exposes bound accessors at the same time. Both forms share registration, parsing, execution, and parameter validation. An object whose top-level `collection` property is an array or getter uses the single-source configuration form.
+
+Only guaranteed names are exposed: optional direct-source extras do not add predicate vocabulary, and a conditional source definition with different effective plurals must be narrowed before selecting its accessor. Configured sources can use inherited collection getters. Sources are dense arrays of TypeScript objects, including array or callable rows; sparse arrays and primitive rows fail evaluation consistently.
+
+Bound unfiltered expressions are `all`, `first`, `any`, and `none`. An explicit `all where ...` is also accepted. Subject-based expressions start with the plural name, `first` followed by the singular name, or `any` / `no` followed by the plural name. Each supports an optional `where` clause. Empty input and unfinished conditions are editing states, not executable queries. A single generic call signature infers arrays, an item or undefined, or a boolean from the expression in each form.
+
+Use registered extras, `not` before an extra, field comparisons, and `and` conjunctions. An extra can share a field name: its bare name selects the extra, while a following operator selects the field comparison.
+
+Primitive fields support `is` and `is not`. Strings add `contains`, `starts with`, and `ends with`; numbers add `is greater than`, `is less than`, `is at least`, and `is at most`. Primitive arrays support membership with `contains` or `does not contain`; arrays support `is empty` and `is not empty`. Optional or nullable fields expose explicit absence checks. Value comparisons, including negative comparisons, do not match null or missing values.
+
+Use `$name` for dynamic operands. Its argument object is required only when references occur, has operator-inferred value types, and rejects unreferenced keys even through variables or union object types. Quoted `$name` is literal text. Both public entry points use the same parameter rules.
+
+Both quote styles allow spaces and reserved words in strings, with escaped quotes, backslashes, and `\n`, `\r`, and `\t`. Bare strings, booleans, and finite decimal numbers with an optional minus are supported. Equivalent decimal spellings preserve numeric-literal inference. Names and keywords are case-sensitive; repeated and surrounding whitespace is accepted. Exponents and a leading plus are not numeric syntax. Quote literal values containing dots; field references belong to the later nesting layer.
+
+IntelliSense starts with `where`, `all`, `first`, `any`, and `none`, then follows the selected source's fields, extras, operators, values, and conjunctions. Incomplete queries, unresolved interpolation, widened names, and wrong parameter arguments fail statically. Fully literal templates retain inference. Narrow expression unions before calling. Broad or pattern-typed vocabulary cannot introduce unchecked names.
+
+Runtime registration, syntax, parameter, and evaluation failures use the exported `QueryError` family from `@jfdevelops/create-error`. Original source and predicate failure causes are retained. Syntax errors refer to the caller's source-free expression. Runtime parsing cannot reconstruct erased TypeScript fields or literal unions from empty collections.
+
+Collection-specific operator overrides, correlated nested scopes, and `query.builder` remain required future layers; their API examples in the planning docs are not implemented exports.

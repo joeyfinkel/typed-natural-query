@@ -5,6 +5,7 @@
     "moduleResolution": "NodeNext",
     "noEmit": true,
     "strict": true,
+    "types": ["node"],
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
     "skipLibCheck": true
