@@ -33,6 +33,7 @@ describe('bound query IntelliSense', () => {
   it('starts with operations and where rather than collection names in both public forms', () => {
     expect(completions('')).toEqual(['all', 'any', 'first', 'none', 'where']);
     expect(completions('', 'queries.parts')).toEqual(['all', 'any', 'first', 'none', 'where']);
+    expect(completions('', 'queries')).toEqual(['any', 'first', 'no', 'parts', 'users']);
   });
 
   it('uses only the selected fields and extras and completes their operators', () => {

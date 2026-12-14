@@ -70,6 +70,14 @@ export interface BoundQuery<Definition> {
   ): BoundResult<Definition, Input>;
 }
 
+/** The registered query remains callable with an explicit subject. */
+export interface ContextQuery<Definitions> {
+  <const Input extends string, const Given extends object>(
+    expression: CheckedQuery<Definitions, Input>,
+    ...args: QueryArguments<Definitions, NoInfer<Input>, Given>
+  ): QueryResult<Definitions, Input>;
+}
+
 type Plural<Definition, Name extends string> = Definition extends Collection
   ? `${Name}s`
   : Definition extends { plural: infer Plural extends string }
@@ -82,11 +90,11 @@ type ConfiguredCollection<Definitions> = Definitions extends unknown
   : never;
 
 export type QueryRegistry<Definitions> = [ConfiguredCollection<Definitions>] extends [never]
-  ? {
+  ? ContextQuery<Definitions> & {
       [Name in Extract<keyof Definitions, string> as IsConcrete<Name> extends true
         ? [CheckedRegistryDefinition<Definitions[Name], Name>] extends [never]
           ? never
           : Plural<Definitions[Name], Name>
         : never]: BoundQuery<Definitions[Name]>;
     }
-  : never;
+  : unknown;

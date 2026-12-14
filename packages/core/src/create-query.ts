@@ -6,6 +6,12 @@ import { QueryRegistrationError } from './errors.js';
 
 import { registerSources } from './registry.js';
 
+import { executeQuery } from './execute.js';
+
+import { parseQuery } from './parse.js';
+
+import { QuerySyntaxError } from './errors.js';
+
 import type { CheckedRegistration, CheckedRegistryDefinition, Collection, CollectionItem } from './types.js';
 
 /** Bind a direct array or getter without registering predicate names. */
@@ -93,5 +99,19 @@ export function createQuery(input: unknown, options?: unknown): unknown {
     }
   }
 
-  return Object.fromEntries(registerSources(input).map((source) => [source.plural, bindSource(source)]));
+  const sources = registerSources(input);
+
+  function query(expression: unknown, ...args: unknown[]) {
+    if (typeof expression !== 'string') {
+      throw new QuerySyntaxError({ expression, reason: 'Expected a query string.' });
+    }
+
+    return executeQuery(parseQuery(expression, sources), args);
+  }
+
+  for (const source of sources) {
+    Object.defineProperty(query, source.plural, { value: bindSource(source), enumerable: true });
+  }
+
+  return query;
 }
