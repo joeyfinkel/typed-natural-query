@@ -9,7 +9,7 @@
       "!package-lock.json",
       "!yarn.lock",
       "!bun.lock",
-      "!dist"
+      "!**/dist"
     ]
   },
   "formatter": {

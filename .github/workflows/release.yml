@@ -1,0 +1,58 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish to npm
+    if: github.repository == 'joeyfinkel/typed-natural-query'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: voidzero-dev/setup-vp@v1.22.0
+        with:
+          node-version: "24"
+          cache: true
+      - name: Validate release tag
+        id: release
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { appendFileSync, readFileSync } from 'node:fs';
+
+          const { name, version } = JSON.parse(readFileSync('packages/core/package.json', 'utf8'));
+
+          if (name !== 'typed-natural-query' || process.env.RELEASE_TAG !== `v${version}`) {
+            throw new Error('The release tag must match the typed-natural-query package version.');
+          }
+
+          appendFileSync(process.env.GITHUB_OUTPUT, `dist-tag=${version.includes('-') ? 'next' : 'latest'}\n`);
+          NODE
+      - name: Check formatting
+        run: vp run format:check
+      - name: Typecheck, test, and build
+        run: |
+          vp run -r typecheck
+          vp run -r test
+          vp run -r build
+      - name: Install npm with OIDC support
+        run: npm install --global npm@11.20.0
+      - name: Publish
+        working-directory: packages/core
+        env:
+          DIST_TAG: ${{ steps.release.outputs.dist-tag }}
+        run: npm publish --access public --provenance --ignore-scripts --tag "$DIST_TAG"

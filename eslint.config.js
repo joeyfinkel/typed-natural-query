@@ -3,6 +3,7 @@ import stylistic from '@stylistic/eslint-plugin';
 import typescriptEslint from 'typescript-eslint';
 
 export default [
+  { ignores: ['**/dist/**'] },
   {
     files: ['**/*.{js,mjs,cjs,ts,mts,cts}'],
     languageOptions: { parser: typescriptEslint.parser },
