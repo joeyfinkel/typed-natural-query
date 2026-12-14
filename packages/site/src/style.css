@@ -492,9 +492,3 @@ html:has(.site-menu[open]) {
     display: none;
   }
 }
-
-.arrow-up-right-icon {
-  display: inline-block;
-  flex: none;
-  vertical-align: -0.125em;
-}

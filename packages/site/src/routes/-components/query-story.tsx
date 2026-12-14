@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { ArrowUpRightIcon } from '../../components/arrow-up-right-icon';
-
 import { cn } from '../../lib/cn';
 
 import { products, stages } from './query-demo';
@@ -89,7 +87,7 @@ export function QueryStory() {
             <h3>{item.title}</h3>
             <p>{item.description}</p>
             <button type="button" className="step-button" aria-pressed={active === index} onClick={() => selectStep(index)}>
-              Show this step <ArrowUpRightIcon />
+              Show this step
             </button>
           </article>
         ))}
@@ -148,7 +146,6 @@ export function QueryStory() {
                   </small>
                 </span>
                 <span>${product.price}</span>
-                <span className="match-mark">{matches.has(product.id) ? <ArrowUpRightIcon /> : '−'}</span>
               </div>
             ))}
           </div>

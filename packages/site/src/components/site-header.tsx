@@ -2,8 +2,6 @@ import { Link, useRouterState } from '@tanstack/react-router';
 
 import { cn } from '../lib/cn';
 
-import { ArrowUpRightIcon } from './arrow-up-right-icon';
-
 import { BrandMark } from './brand-mark';
 
 import { SiteMenu } from './site-menu';
@@ -24,9 +22,7 @@ export function SiteHeader() {
         <Link to="/docs/v0/$slug" params={{ slug: 'getting-started' }} className={cn({ active: isDocs })}>
           Documentation
         </Link>
-        <a href="https://github.com/joeyfinkel/typed-natural-query">
-          GitHub <ArrowUpRightIcon />
-        </a>
+        <a href="https://github.com/joeyfinkel/typed-natural-query">GitHub</a>
       </nav>
       <SiteMenu />
     </header>

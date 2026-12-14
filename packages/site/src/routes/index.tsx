@@ -1,7 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 
-import { ArrowUpRightIcon } from '../components/arrow-up-right-icon';
-
 import { pageHead } from '../lib/seo';
 
 import { QueryStory } from './-components/query-story';
@@ -31,7 +29,7 @@ function Home() {
         <p className="hero-copy">Your data. Your vocabulary. A query language that feels natural, with TypeScript checking every word.</p>
         <div className="hero-actions">
           <Link className="primary-link" to="/docs/v0/$slug" params={{ slug: 'getting-started' }}>
-            Start building <ArrowUpRightIcon />
+            Start building
           </Link>
           <a className="quiet-link" href="#the-idea">
             See it in motion ↓
@@ -75,7 +73,7 @@ function Home() {
           It thinks <em>in types.</em>
         </h2>
         <Link className="quiet-link" to="/docs/v0/$slug" params={{ slug: 'type-safety' }}>
-          Explore the inferred types <ArrowUpRightIcon />
+          Explore the inferred types
         </Link>
         <div className="feature-grid">
           <article>
@@ -120,7 +118,7 @@ function Home() {
           <em>Find your words.</em>
         </h2>
         <Link className="primary-link" to="/docs/v0/$slug" params={{ slug: 'getting-started' }}>
-          Get started <ArrowUpRightIcon />
+          Get started
         </Link>
         <p>A working query in a few lines. Start with the guide.</p>
       </section>

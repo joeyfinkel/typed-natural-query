@@ -4,8 +4,6 @@ import { useEffect, useRef, useState } from 'react';
 
 import navigation from '../generated/navigation.json';
 
-import { ArrowUpRightIcon } from './arrow-up-right-icon';
-
 import { MenuIcon } from './menu-icon';
 
 export function SiteMenu() {
@@ -75,10 +73,10 @@ export function SiteMenu() {
               The idea
             </Link>
             <Link to="/docs/v0/$slug" params={{ slug: 'getting-started' }} onClick={closeMenu}>
-              Get started <ArrowUpRightIcon />
+              Get started
             </Link>
             <a href="https://github.com/joeyfinkel/typed-natural-query" onClick={closeMenu}>
-              GitHub <ArrowUpRightIcon />
+              GitHub
             </a>
           </nav>
           <div className="site-menu-section">
