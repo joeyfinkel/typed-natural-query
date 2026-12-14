@@ -1,6 +1,6 @@
 import { QuerySyntaxError } from '../errors.js';
 
-import { operators, operandType, type PrimitiveValue, type RuntimeOperator } from './operators.js';
+import { operators, operandType, hasOperand, type PrimitiveValue, type RuntimeOperator } from '../operators.js';
 
 import type { RegisteredSource } from '../query/registry.js';
 
@@ -152,7 +152,7 @@ export function parseQuery(expression: string, sources: RegisteredSource[]): Par
 
       index += operator.split(' ').length;
 
-      if (/ (?:null|undefined|empty)$/.test(operator)) {
+      if (!hasOperand(operator)) {
         clauses.push({ kind: 'comparison', field: field.text, operator });
       } else {
         const operand = readOperand(tokens[index++], expression);

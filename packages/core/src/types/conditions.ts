@@ -1,4 +1,4 @@
-import type { Operand, OperandSuggestions, Operator } from './operators.js';
+import type { Operand, OperandSuggestions, Operator, OperandFreeOperator } from '../operators.js';
 
 import type { IsIdentifier, IsNumber, Literal, Reserved, Tokens } from './syntax.js';
 
@@ -94,7 +94,7 @@ type ReadOperator<
         ? Suggest<`${Prefix}${Head}`>
         : never
     : Suggest<`${Prefix}${Head}`>
-  : Op extends 'is null' | 'is not null' | 'is undefined' | 'is not undefined' | 'is empty' | 'is not empty'
+  : Op extends OperandFreeOperator
     ? Continue<Item, Extras, Rest, Prefix, Parameters>
     : ReadOperand<Item, Extras, Operand<Value, Op>, Rest, Prefix, Parameters>;
 

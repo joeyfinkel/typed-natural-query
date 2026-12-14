@@ -1,6 +1,6 @@
 import { QueryEvaluationError, QueryParameterError } from '../errors.js';
 
-import { compare, isPrimitive, operandType } from './operators.js';
+import { compare, isPrimitive, operandType } from '../operators.js';
 
 import type { Clause, ParsedQuery } from './parse.js';
 
