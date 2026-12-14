@@ -1,0 +1,127 @@
+import { createFileRoute, Link } from '@tanstack/react-router';
+
+import { QueryStory } from './-components/query-story';
+
+import { pageHead } from '../lib/seo';
+
+export const Route = createFileRoute('/')({
+  component: Home,
+  head: () =>
+    pageHead(
+      'typed-natural-query — Queries that read like you think',
+      'Write readable collection queries with incremental TypeScript checking, inferred results, typed parameters, and your own domain vocabulary.',
+      '/',
+    ),
+});
+
+function Home() {
+  return (
+    <main id="main-content" className="landing">
+      <section className="hero">
+        <div className="eyebrow">
+          <span className="status-dot" />A LITTLE LANGUAGE FOR YOUR COLLECTIONS
+        </div>
+        <h1>
+          Queries that read
+          <br />
+          like <em>you think.</em>
+        </h1>
+        <p className="hero-copy">Your data. Your vocabulary. A query language that feels natural, with TypeScript checking every word.</p>
+        <div className="hero-actions">
+          <Link className="primary-link" to="/docs/v0/$slug" params={{ slug: 'getting-started' }}>
+            Start building <span>↗</span>
+          </Link>
+          <a className="quiet-link" href="#the-idea">
+            See it in motion ↓
+          </a>
+        </div>
+        <div className="install-line">
+          <span>$</span>npm i typed-natural-query<span className="install-note">experimental · v0.3</span>
+        </div>
+        <div className="hero-code">
+          <span className="code-label">A SENTENCE. A TYPE-CHECKED QUERY.</span>
+          <code>
+            <span className="muted">query(</span>
+            <span className="green">'where inStock and price is at most $budget'</span>
+            <span className="muted">, {'{'} budget: </span>
+            <span className="green">150</span>
+            <span className="muted">{'}'});</span>
+          </code>
+          <span className="type-pill">↳ Product[]</span>
+        </div>
+        <div className="hero-bottom">
+          <span>READABLE BY DESIGN</span>
+          <span>CHECKED AS YOU TYPE</span>
+          <span>EXECUTED ON YOUR DATA</span>
+        </div>
+      </section>
+      <section id="the-idea" className="story-intro">
+        <div className="eyebrow">FROM COLLECTION TO CONVERSATION</div>
+        <h2>
+          Watch a query
+          <br />
+          <em>find its words.</em>
+        </h2>
+        <p>Scroll to turn a shelf of products into exactly what you're looking for.</p>
+      </section>
+      <QueryStory />
+      <section className="features">
+        <div className="eyebrow">SMALL STRINGS. A LOT GOING ON.</div>
+        <h2>
+          It reads naturally.
+          <br />
+          It thinks <em>in types.</em>
+        </h2>
+        <Link className="quiet-link" to="/docs/v0/$slug" params={{ slug: 'type-safety' }}>
+          Explore the inferred types ↗
+        </Link>
+        <div className="feature-grid">
+          <article>
+            <span>01 / VOCABULARY</span>
+            <h3>Your collection sets the language.</h3>
+            <p>
+              Fields, operators, and literal values follow your item type. Register predicates like <code>inStock</code> to give your domain
+              a name.
+            </p>
+            <code className="feature-code">'where inStock and category is audio'</code>
+          </article>
+          <article>
+            <span>02 / PARAMETERS</span>
+            <h3>Dynamic values. Checked arguments.</h3>
+            <p>
+              Use <code>$budget</code> in a numeric comparison and the call requires a number. Referenced parameters determine the argument
+              object.
+            </p>
+            <code className="feature-code">
+              {'{ budget: 150 }'} <b>✓ number</b>
+            </code>
+          </article>
+          <article>
+            <span>03 / RESULTS</span>
+            <h3>The sentence shapes the result.</h3>
+            <p>Find all matches, take the first, or ask whether any exist. The expression determines the return type.</p>
+            <code className="feature-code">
+              all → Product[]
+              <br />
+              first → Product | undefined
+              <br />
+              any / none → boolean
+            </code>
+          </article>
+        </div>
+      </section>
+      <section className="closing">
+        <span className="eyebrow">MAKE YOUR NEXT QUERY A SENTENCE.</span>
+        <h2>
+          Bring a collection.
+          <br />
+          <em>Find your words.</em>
+        </h2>
+        <Link className="primary-link" to="/docs/v0/$slug" params={{ slug: 'getting-started' }}>
+          Get started <span>↗</span>
+        </Link>
+        <p>A working query in a few lines. Start with the guide.</p>
+      </section>
+    </main>
+  );
+}

@@ -3,9 +3,9 @@ import stylistic from '@stylistic/eslint-plugin';
 import typescriptEslint from 'typescript-eslint';
 
 export default [
-  { ignores: ['**/dist/**'] },
+  { ignores: ['**/dist/**', '**/.output/**', '**/.nitro/**', '**/.tanstack/**', '**/routeTree.gen.ts'] },
   {
-    files: ['**/*.{js,mjs,cjs,ts,mts,cts}'],
+    files: ['**/*.{js,mjs,cjs,ts,tsx,mts,cts}'],
     languageOptions: { parser: typescriptEslint.parser },
     plugins: { '@stylistic': stylistic },
     rules: {

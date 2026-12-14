@@ -1,0 +1,90 @@
+import { useEffect, useRef, useState } from 'react';
+
+import { cn } from '../../lib/cn';
+
+import { products, stages } from './query-demo';
+
+export function QueryStory() {
+  const [active, setActive] = useState(0);
+  const story = useRef<HTMLElement>(null);
+  const stage = stages[active] ?? stages[0]!;
+  const matches = new Set(stage.run().map((item) => item.id));
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting && entry.target instanceof HTMLElement) {
+            setActive(Number(entry.target.dataset.step));
+          }
+        }
+      },
+      { rootMargin: '-30% 0px -40% 0px' },
+    );
+    story.current?.querySelectorAll('[data-step]').forEach((element) => observer.observe(element));
+
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <section ref={story} className="query-story" aria-label="Build a query as you scroll">
+      <div className="story-steps">
+        {stages.map((item, index) => (
+          <article key={item.title} data-step={index} className="story-step">
+            <span className="step-number">0{index + 1} / 04</span>
+            <h3>{item.title}</h3>
+            <p>{item.description}</p>
+            <button type="button" className="step-button" aria-pressed={active === index} onClick={() => setActive(index)}>
+              Show this step ↗
+            </button>
+          </article>
+        ))}
+      </div>
+      <div className="demo-sticky">
+        <div className="demo-window">
+          <div className="window-bar">
+            <span className="window-dots">● ● ●</span>
+            <span>collection.ts</span>
+            <span className="live-label">● LIVE QUERY</span>
+          </div>
+          <div className="demo-code">
+            <span className="code-label">{stage.label}</span>
+            <pre>
+              <code>
+                {'const query = createQuery(products, {\n  extras: { inStock: (p) => p.stock > 0 }\n});\n\n'}
+                <span className="green">{stage.code}</span>
+              </code>
+            </pre>
+            <div className="demo-type">✓ {stage.type}</div>
+          </div>
+          <div className="collection-heading">
+            <span>THE COLLECTION</span>
+            <span>
+              {matches.size} / {products.length} matching
+            </span>
+          </div>
+          <div className="product-list">
+            {products.map((product) => (
+              <div key={product.id} className={cn('product-row', { excluded: !matches.has(product.id) })}>
+                <span className="product-symbol">{product.symbol}</span>
+                <span className="product-name">
+                  {product.name}
+                  <small>
+                    {product.category} · {product.stock > 0 ? 'In stock' : 'Sold out'}
+                  </small>
+                </span>
+                <span>${product.price}</span>
+                <span className="match-mark">{matches.has(product.id) ? '↗' : '−'}</span>
+              </div>
+            ))}
+          </div>
+          <div className="result-line" aria-live="polite">
+            <span>RETURN</span>
+            <code>{stage.result}</code>
+          </div>
+        </div>
+        <p className="demo-caption">Real results from typed-natural-query. No simulated filtering.</p>
+      </div>
+    </section>
+  );
+}

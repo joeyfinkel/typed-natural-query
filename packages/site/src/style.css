@@ -1,0 +1,148 @@
+@import "tailwindcss";
+@import "fumadocs-ui/css/generated/spacious.css";
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
+@import "@shikijs/twoslash/style-rich.css";
+
+@source "../node_modules/fumadocs-ui/dist/**/*.js";
+
+:root {
+  --font-body: "DM Sans", sans-serif;
+  --font-mono: "SFMono-Regular", Consolas, monospace;
+  --twoslash-popup-bg: #192119;
+  --twoslash-popup-color: #e9ede4;
+}
+body {
+  margin: 0;
+  font-family: var(--font-body);
+}
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 90px;
+}
+.site-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 20px max(6vw, 24px);
+  background: #101711;
+  color: #e9ede4;
+  border-bottom: 1px solid #2b3428;
+}
+.site-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  font-size: 14px;
+  letter-spacing: -0.03em;
+}
+.site-header nav {
+  display: flex;
+  gap: 28px;
+  font-size: 12px;
+}
+.site-header a:hover {
+  color: #c5f277;
+}
+.site-footer {
+  padding: 28px;
+  background: #101711;
+  color: #84907d;
+  border-top: 1px solid #2b3428;
+  text-align: center;
+  font-size: 11px;
+}
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  z-index: 100;
+  background: #c5f277;
+  color: #101711;
+  padding: 12px;
+  border-radius: 6px;
+}
+.skip-link:focus {
+  top: 12px;
+}
+.not-found {
+  padding: 100px max(6vw, 24px);
+}
+.not-found h1 {
+  font-size: 40px;
+  margin-bottom: 20px;
+}
+.not-found a {
+  text-decoration: underline;
+}
+.markdown-content {
+  min-width: 0;
+}
+.markdown-content h2,
+.markdown-content h3 {
+  scroll-margin-top: 100px;
+}
+.markdown-content .code-block {
+  position: relative;
+  margin: 24px 0;
+  background: #24292e;
+  color: #e1e4e8;
+  border: 1px solid #39443b;
+  border-radius: 9px;
+  padding-top: 25px;
+}
+.markdown-content .code-language {
+  position: absolute;
+  top: 8px;
+  right: 16px;
+  color: #9da79b;
+  font: 10px var(--font-mono);
+}
+.markdown-content .shiki {
+  margin: 0;
+  padding: 20px;
+  overflow-x: auto;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.9;
+}
+.markdown-content .shiki code {
+  font-family: var(--font-mono);
+}
+.markdown-content .twoslash .twoslash-popup-container {
+  max-width: min(550px, 80vw);
+  white-space: pre-wrap;
+}
+.markdown-content .twoslash-hover:focus .twoslash-popup-container {
+  opacity: 1;
+  pointer-events: auto;
+}
+.markdown-content .twoslash-hover {
+  cursor: help;
+}
+.markdown-content .twoslash-popup-container code {
+  white-space: pre-wrap;
+}
+.dark {
+  --color-fd-primary: #c5f277;
+  --color-fd-primary-foreground: #101711;
+}
+@media (max-width: 640px) {
+  .site-header {
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+  .site-header nav {
+    width: 100%;
+    gap: 22px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";

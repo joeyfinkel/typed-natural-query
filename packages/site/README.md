@@ -1,0 +1,13 @@
+# typed-natural-query site
+
+Standalone React site with TanStack Start and the Fumadocs Spacious layout. The workspace package was scaffolded with `pnpm exec jfdevelops add package @jfdevelops/typed-natural-query-site --path packages/site --private --yes --conflicts keep`.
+
+Run `pnpm dev` from the workspace root to start the site; its predev script builds the library, generates the API reference, and compiles Markdown with checked Twoslash hovers. The site's `build` script generates and validates the docs, builds the client and SSR server, checks TypeScript, and verifies emitted hover content and the lazy docs chunk. Run the site's `start` script to serve the production build with Node. Its `test` script verifies the demo results; `test:browser` checks the production site with Microsoft Edge after a build.
+
+Content lives in `docs/v0` and follows the jf-docs writing, formatting, and versioning standards. The standalone site uses its own versioned directory rather than the shared jfdevelops framework tree. Navigation is generated from frontmatter. `reference.md`, `src/generated/docs.json`, and `src/routeTree.gen.ts` are generated and must not be edited or committed. After editing Markdown during development, run `docs:generate` to refresh compiled content. `docs:check` validates metadata and links.
+
+The homepage is `/`; documentation uses `/docs/v0/$slug`. Fumadocs uses its TanStack provider for client navigation, its Base UI package for Spacious, and a local full-text search dialog. Markdown and hover types compile before bundling, keeping TypeScript tooling out of the browser. Only repository-authored Markdown is compiled; raw HTML is disabled. Spacious supplies the sidebar, mobile navigation, inset page panel, breadcrumbs, table of contents, theme switch, and adjacent-page links.
+
+Production output lives in `.output`: deploy the entire directory and run `node .output/server/index.mjs`. `PORT` and `HOST` configure the server. Set `VITE_SITE_URL` to the public origin before building to include canonical URLs and Open Graph URLs. Titles, descriptions, and social metadata render per page. `/sitemap.xml` includes the homepage and all docs; `/robots.txt` links to the sitemap. These endpoints use the configured public origin or the request origin. The initial response renders the page content and metadata for crawlers, then hydrates for client navigation.
+
+The marketing demo runs literal queries against the workspace library. Intersection observers advance the query with scroll, buttons provide direct step selection, and reduced-motion preferences disable transitions. On small screens the steps become controls above the demo.

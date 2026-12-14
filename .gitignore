@@ -1,2 +1,14 @@
 dist/
 node_modules/
+
+.docs-workspace/
+packages/site/docs/v0/reference.md
+
+packages/site/src/generated/
+packages/site/src/routeTree.gen.ts
+packages/site/.tanstack/
+
+packages/site/.output/
+packages/site/.nitro/
+packages/site/test-results/
+packages/site/playwright-report/
