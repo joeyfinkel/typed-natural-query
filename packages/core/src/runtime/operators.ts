@@ -20,6 +20,7 @@ export const operators = [
 export type RuntimeOperator = (typeof operators)[number];
 export type PrimitiveValue = string | number | boolean;
 
+/** @param operator - Operator whose operand must be checked for a string or number type. */
 export function operandType(operator: RuntimeOperator) {
   if (operator === 'is greater than' || operator === 'is less than' || operator === 'is at least' || operator === 'is at most') {
     return 'number';
@@ -32,11 +33,18 @@ export function operandType(operator: RuntimeOperator) {
   return undefined;
 }
 
+/** @param value - Candidate operand to check for a string, boolean, or finite number. */
 export function isPrimitive(value: unknown): value is PrimitiveValue {
   return typeof value === 'string' || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value));
 }
 
 /** All non-nullish value operators have presence semantics, including negative operators. */
+/**
+ * Compare a field value using a parsed operator.
+ * @param left - Field value read from the current item.
+ * @param operator - Validated comparison operator.
+ * @param right - Resolved operand, or undefined for operand-free operators.
+ */
 export function compare(left: unknown, operator: RuntimeOperator, right: unknown): boolean {
   if (operator === 'is null') {
     return left === null;

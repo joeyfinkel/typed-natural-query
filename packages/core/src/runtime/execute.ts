@@ -107,6 +107,11 @@ function matches(item: object, clause: Clause, query: ParsedQuery, parameters: R
   }
 }
 
+/**
+ * Validate parameters, read the current collection, and evaluate a parsed query.
+ * @param query - Parsed operation, conditions, and registered source.
+ * @param args - Parameter arguments supplied by the caller.
+ */
 export function executeQuery(query: ParsedQuery, args: unknown[]) {
   const parameters = parametersFor(query, args);
   const items = query.source.read();

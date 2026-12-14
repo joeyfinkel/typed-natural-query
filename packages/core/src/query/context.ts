@@ -13,6 +13,7 @@ export class QueryContext {
   readonly #sources: RegisteredSource[];
   readonly #cache = new Map<string, ParsedQuery>();
 
+  /** @param context - Source registry to validate and register. */
   constructor(context: unknown) {
     this.#sources = registerSources(context);
   }
@@ -27,6 +28,10 @@ export class QueryContext {
     return query;
   }
 
+  /**
+   * @param expression - Query expression containing a registered subject.
+   * @param args - Parameter arguments forwarded from the callable registry.
+   */
   private execute(expression: unknown, ...args: unknown[]) {
     if (typeof expression !== 'string') {
       throw new QuerySyntaxError({ expression, reason: 'Expected a query string.' });

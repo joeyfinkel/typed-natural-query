@@ -10,22 +10,41 @@ import { QueryContext } from './context.js';
 
 import type { CheckedRegistration, CheckedRegistryDefinition, Collection, CollectionItem } from '../types/query.js';
 
-/** Bind a direct array or getter without registering predicate names. */
+/**
+ * Bind a direct array or getter without registering predicate names.
+ * @param collection - Items to query, or a getter read on every execution.
+ * @param options - Leave undefined when no extra predicates are needed.
+ * @returns A callable query bound to the collection.
+ */
 export function createQuery<const Source extends Collection>(collection: Source, options?: undefined): BoundQuery<{ collection: Source }>;
 
-/** Definitely present options preserve contextual and explicit two-argument generic inference. */
+/**
+ * Bind a collection with named predicate functions.
+ * @param collection - Items to query, or a getter read on every execution.
+ * @param options - Configuration containing extra predicates, each receiving one collection item.
+ * @returns A callable query that recognizes the collection fields and extra predicate names.
+ */
 export function createQuery<const Source extends Collection, const Extras extends Record<string, unknown>>(
   collection: Source,
   options: { extras: { [Name in keyof Extras]: (item: CollectionItem<Source>) => boolean } },
 ): BoundQuery<{ collection: Source; extras: Extras }>;
 
-/** Capture the complete options argument, including an undefined branch. */
+/**
+ * Bind a collection with options that may be undefined.
+ * @param collection - Items to query, or a getter read on every execution.
+ * @param options - Optional extra predicates; undefined creates a field-only query.
+ * @returns A callable query with the vocabulary inferred from the supplied options.
+ */
 export function createQuery<
   const Source extends Collection,
   const Options extends { extras?: Record<string, (item: CollectionItem<Source>) => boolean> } | undefined,
 >(collection: Source, options: Options): BoundQuery<{ collection: Source } & (Options extends undefined ? {} : Options)>;
 
-/** Bind one configured collection, inferring extras from the sibling collection. */
+/**
+ * Bind one configured collection, inferring extras from the sibling collection.
+ * @param definition - A collection or getter and optional named predicates over its items.
+ * @returns A callable query bound to the configured collection.
+ */
 export function createQuery<const Source extends Collection, const Definition extends { collection: Collection }>(
   definition: {
     collection: Source;
@@ -33,7 +52,11 @@ export function createQuery<const Source extends Collection, const Definition ex
   } & { [Key in keyof Definition]: Definition[Key] },
 ): BoundQuery<Definition>;
 
-/** Register multiple sources and select their plural names before supplying a query string. */
+/**
+ * Register multiple sources and select their plural names before supplying a query string.
+ * @param context - Sources keyed by singular names, with optional plural aliases and extra predicates.
+ * @returns A callable registry with a bound query property for each source's plural name.
+ */
 export function createQuery<
   const Sources extends Record<string, Collection>,
   const Context extends Record<string, Collection | { collection: Collection; plural?: string }>,

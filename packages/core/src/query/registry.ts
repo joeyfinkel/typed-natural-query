@@ -19,6 +19,11 @@ function validateName(name: unknown, subject: string): asserts name is string {
   }
 }
 
+/**
+ * Read and validate a dense collection of objects.
+ * @param source - Array or getter to read for this execution.
+ * @param subject - Registered name used in evaluation errors.
+ */
 export function readCollection(source: unknown, subject: string): readonly object[] {
   try {
     const items: unknown = typeof source === 'function' ? source() : source;
@@ -41,6 +46,10 @@ export function readCollection(source: unknown, subject: string): readonly objec
   }
 }
 
+/**
+ * Validate source names, collection providers, and extra predicates.
+ * @param context - Registry keyed by singular source names.
+ */
 export function registerSources(context: unknown): RegisteredSource[] {
   if (!isObject(context)) {
     throw new QueryRegistrationError({ subject: '', reason: 'Expected a source registry object.' });

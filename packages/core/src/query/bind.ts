@@ -13,11 +13,19 @@ class QueryBinding {
   readonly #source: RegisteredSource;
   readonly #cache: Map<string, Omit<ParsedQuery, 'source'>>;
 
+  /**
+   * @param source - Registered collection and predicates for this binding.
+   * @param cache - Parsed expressions shared by bindings of the same vocabulary.
+   */
   constructor(source: RegisteredSource, cache: Map<string, Omit<ParsedQuery, 'source'>>) {
     this.#source = source;
     this.#cache = cache;
   }
 
+  /**
+   * @param expression - Source-free expression to validate and evaluate.
+   * @param args - Parameter arguments forwarded from the callable query.
+   */
   execute(expression: unknown, ...args: unknown[]): unknown {
     const source = this.#source;
     const cache = this.#cache;
@@ -86,7 +94,11 @@ class QueryBinding {
   }
 }
 
-/** Maps the public source-free grammar to the shared parser without rebuilding operands. */
+/**
+ * Maps the public source-free grammar to the shared parser without rebuilding operands.
+ * @param source - Registered collection and extra predicates to bind.
+ * @param cache - Optional shared parse cache for bindings with the same vocabulary.
+ */
 export function bindSource(source: RegisteredSource, cache = new Map<string, Omit<ParsedQuery, 'source'>>()) {
   const binding = new QueryBinding(source, cache);
 

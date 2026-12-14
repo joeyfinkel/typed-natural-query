@@ -81,6 +81,11 @@ function readOperand(token: Token | undefined, expression: string): OperandValue
   return { kind: 'literal', value: token.text };
 }
 
+/**
+ * Parse an expression against a registered vocabulary without reading collection data.
+ * @param expression - Query text including its subject and optional conditions.
+ * @param sources - Registered sources available to the expression.
+ */
 export function parseQuery(expression: string, sources: RegisteredSource[]): ParsedQuery {
   const tokens = tokenize(expression);
   let index = 0;

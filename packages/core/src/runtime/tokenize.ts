@@ -6,6 +6,10 @@ export interface Token {
   position: number;
 }
 
+/**
+ * Split query text while preserving quoted operands and source positions.
+ * @param expression - Query text to tokenize.
+ */
 export function tokenize(expression: string): Token[] {
   const tokens: Token[] = [];
   let index = 0;

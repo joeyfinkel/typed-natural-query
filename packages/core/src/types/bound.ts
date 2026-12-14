@@ -64,6 +64,12 @@ export type BoundParameters<Definition, Input extends string> = QueryParameters<
 export type BoundResult<Definition, Input extends string> = Input extends unknown ? QueryResult<Context<Definition>, Named<Input>> : never;
 
 export interface BoundQuery<Definition, ResultDefinition = Definition> {
+  /**
+   * Evaluate a source-free query against the bound collection.
+   * @param expression - A checked query starting with where, all, first, any, or none.
+   * @param args - The parameter object referenced by the expression; omit it when all parameters are optional or absent.
+   * @returns Matching items, the first match or undefined, or a boolean according to the operation.
+   */
   <const Input extends string, const Given extends object>(
     expression: CheckedBoundQuery<Definition, Input>,
     ...args: QueryArguments<Context<Definition>, Named<NoInfer<Input>>, Given>
@@ -72,6 +78,12 @@ export interface BoundQuery<Definition, ResultDefinition = Definition> {
 
 /** The registered query remains callable with an explicit subject. */
 export interface ContextQuery<Definitions> {
+  /**
+   * Evaluate a query naming a registered source.
+   * @param expression - A checked query with a registered subject and optional conditions.
+   * @param args - The parameter object referenced by the expression; omit it when all parameters are optional or absent.
+   * @returns Matching items, the first match or undefined, or a boolean according to the operation.
+   */
   <const Input extends string, const Given extends object>(
     expression: CheckedQuery<Definitions, Input>,
     ...args: QueryArguments<Definitions, NoInfer<Input>, Given>
