@@ -8,10 +8,12 @@ import { readCollection, registerSources, type RegisteredSource } from './regist
 
 import type { ParsedQuery } from '../runtime/parse.js';
 
+import { ParseCache } from './cache.js';
+
 /** Owns a reusable vocabulary and its collection-independent parse cache. */
 export class QueryDefinition<Shape extends object, Extras> {
   readonly #source: RegisteredSource;
-  readonly #cache = new Map<string, Omit<ParsedQuery, 'source'>>();
+  readonly #cache = new ParseCache<Omit<ParsedQuery, 'source'>>();
 
   /** @param extras - Named predicates to validate and register for this vocabulary. */
   constructor(extras: unknown) {

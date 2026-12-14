@@ -115,6 +115,8 @@ const parts = [{id: 1, archived: false}];
 assert.deepEqual(defineQuery()({extras: {open: undefined}}).on(parts)('all'), parts);
 const query = createQuery(parts, {extras: {open: part => !part.archived}});
 assert.equal(query('first where open and id is $id', {id: 1}), parts[0]);
+class Filters { get id() { return 2; } }
+assert.deepEqual(query('where id is $id?', new Filters()), []);
 assert.equal(createQuery({part: parts}).parts('any'), true);
 assert.throws(() => query('where id is $id'), QueryParameterError);
 `,

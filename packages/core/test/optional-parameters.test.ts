@@ -31,6 +31,31 @@ it('supports bound and registry entry points', () => {
   expect(registry.items('where id is $id?')).toEqual(items);
 });
 
+it('reads inherited parameter getters once per execution for optional and required filters', () => {
+  let reads = 0;
+  let selected = 2;
+
+  class Filters {
+    get id() {
+      reads++;
+
+      return selected;
+    }
+  }
+
+  const filters = new Filters();
+  const query = definition.on(items);
+  const registry = createQuery({ item: items });
+
+  expect(query('where id is $id?', filters)).toEqual([items[1]]);
+  expect(reads).toBe(1);
+  selected = 1;
+  expect(query('where id is $id?', filters)).toEqual([items[0]]);
+  expect(query('where id is $id', filters)).toEqual([items[0]]);
+  expect(registry('items where id is $id?', filters)).toEqual([items[0]]);
+  expect(reads).toBe(4);
+});
+
 it('preserves required parameters, repeated names, and value validation', () => {
   const query = definition.on(items);
 

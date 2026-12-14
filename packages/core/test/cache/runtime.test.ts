@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vite-plus/test';
 
-import { createQuery, defineQuery, QuerySyntaxError } from '../src/index.js';
+import { createQuery, defineQuery, QuerySyntaxError } from '../../src/index.js';
 
-import * as parser from '../src/runtime/parse.js';
+import * as parser from '../../src/runtime/parse.js';
 
 it('parses once per definition and expression across collections without caching results or parameters', () => {
   const parse = vi.spyOn(parser, 'parseQuery');

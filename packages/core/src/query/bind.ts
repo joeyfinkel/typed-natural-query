@@ -8,16 +8,18 @@ import type { RegisteredSource } from './registry.js';
 
 import { tokenize } from '../runtime/tokenize.js';
 
+import { ParseCache } from './cache.js';
+
 /** Owns a collection binding and evaluates source-free query expressions. */
 class QueryBinding {
   readonly #source: RegisteredSource;
-  readonly #cache: Map<string, Omit<ParsedQuery, 'source'>>;
+  readonly #cache: ParseCache<Omit<ParsedQuery, 'source'>>;
 
   /**
    * @param source - Registered collection and predicates for this binding.
    * @param cache - Parsed expressions shared by bindings of the same vocabulary.
    */
-  constructor(source: RegisteredSource, cache: Map<string, Omit<ParsedQuery, 'source'>>) {
+  constructor(source: RegisteredSource, cache: ParseCache<Omit<ParsedQuery, 'source'>>) {
     this.#source = source;
     this.#cache = cache;
   }
@@ -99,7 +101,7 @@ class QueryBinding {
  * @param source - Registered collection and extra predicates to bind.
  * @param cache - Optional shared parse cache for bindings with the same vocabulary.
  */
-export function bindSource(source: RegisteredSource, cache = new Map<string, Omit<ParsedQuery, 'source'>>()) {
+export function bindSource(source: RegisteredSource, cache = new ParseCache<Omit<ParsedQuery, 'source'>>()) {
   const binding = new QueryBinding(source, cache);
 
   return binding.execute.bind(binding);

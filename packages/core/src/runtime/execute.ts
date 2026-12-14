@@ -38,11 +38,11 @@ function parametersFor(query: ParsedQuery, args: unknown[]): ReadonlyMap<string,
         clause.kind === 'comparison' && clause.operand?.kind === 'parameter' && clause.operand.name === name && !clause.operand.optional,
     );
 
-    if (!Object.hasOwn(input, name) && required) {
+    if (!(name in input) && required) {
       throw new QueryParameterError({ parameter: name, reason: 'Required parameter is missing.' });
     }
 
-    const value: unknown = Object.hasOwn(input, name) ? Reflect.get(input, name) : undefined;
+    const value: unknown = Reflect.get(input, name);
 
     if (!(value === undefined && !required) && !isPrimitive(value)) {
       throw new QueryParameterError({ parameter: name, reason: 'Value operators require a present, finite primitive operand.' });

@@ -79,7 +79,7 @@ Acceptance:
 
 ### 4. Cache parsed queries
 
-Cache parsed expressions per definition, keyed by the expression string. Repeated calls then only cost the filtering itself. The cache only holds strings the program itself contains, so it is bounded in practice. A size limit can be added if dynamic strings ever become supported.
+Cache parsed expressions per definition, keyed by the expression string. Repeated calls skip tokenizing and parsing while still validating current parameters and reading the current collection. Each cache retains at most 256 expressions and evicts the least recently used entry when full, bounding retention even for dynamic expressions supplied by JavaScript callers. Standalone bindings and registries use the same cache policy.
 
 Acceptance:
 

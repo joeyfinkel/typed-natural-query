@@ -8,10 +8,12 @@ import { bindSource } from './bind.js';
 
 import { registerSources, type RegisteredSource } from './registry.js';
 
+import { ParseCache } from './cache.js';
+
 /** Owns registered sources and the cache for queries with explicit subjects. */
 export class QueryContext {
   readonly #sources: RegisteredSource[];
-  readonly #cache = new Map<string, ParsedQuery>();
+  readonly #cache = new ParseCache<ParsedQuery>();
 
   /** @param context - Source registry to validate and register. */
   constructor(context: unknown) {
