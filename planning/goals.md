@@ -78,7 +78,7 @@ For an example registry with singular keys `part` and `user`, where part kinds a
 | `first part `                  | `where`                                                                    |
 | `parts `                       | `where`                                                                    |
 | `parts where `                 | Part fields and extras such as `kind`, `id`, `archived`, `open`, and `app` |
-| `parts where kind `            | `is`                                                                       |
+| `parts where kind `            | `is`, `contains`, `starts`, or `ends`                                      |
 | `parts where kind is `         | `web`, `backend`, or `not`; parameter entry must also remain supported     |
 | `parts where kind is not `     | Values compatible with the part kind, without another `not`                |
 | `parts where kind is web `     | `and` to begin another clause                                              |
@@ -229,6 +229,6 @@ Arbitrary natural-language understanding, joins and cross-collection quantifiers
 
 ## Current repository
 
-The workspace contains a single package, `packages/core`, named `typed-natural-query` at version `0.0.0`. Its source and test currently demonstrate a starter `greet` function. No query behavior is implemented.
+The workspace contains a single package, `packages/core`, named `typed-natural-query` at version `0.0.0`. The source foundation and filter layer implement registration, all four operations, extras, conjunctions, typed built-in operators, parameters, and native completion tests. Collection-specific overrides, correlated nesting, and the fluent builder remain required subsequent layers.
 
 See [the implementation plan](plan.md) for the proposed sequence of work.

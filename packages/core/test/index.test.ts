@@ -1,6 +1,13 @@
 import { describe, expect, expectTypeOf, it } from 'vite-plus/test';
 
-import { createQuery, QueryError, QueryEvaluationError, QueryRegistrationError, QuerySyntaxError } from '../src/index.js';
+import {
+  createQuery,
+  QueryError,
+  QueryEvaluationError,
+  QueryParameterError,
+  QueryRegistrationError,
+  QuerySyntaxError,
+} from '../src/index.js';
 
 interface Part {
   id: number;
@@ -65,7 +72,7 @@ describe('registered query foundation', () => {
     expect(() => Reflect.apply(query, undefined, ['unknown'])).toThrow(QuerySyntaxError);
     expect(() => Reflect.apply(query, undefined, ['first '])).toThrow(QuerySyntaxError);
     expect(() => Reflect.apply(query, undefined, [null])).toThrow(QuerySyntaxError);
-    expect(() => Reflect.apply(query, undefined, ['parts', {}])).toThrow(QuerySyntaxError);
+    expect(() => Reflect.apply(query, undefined, ['parts', {}])).toThrow(QueryParameterError);
   });
 
   it('rejects ambiguous aliases and malformed registrations', () => {

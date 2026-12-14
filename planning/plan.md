@@ -1,6 +1,6 @@
 # Project plan
 
-Status: implementation started after the planning PR. The first layer implements registered sources, all four unfiltered operations, native incremental subject completion, and create-error-based runtime failures. Conditional queries and the remaining required scope are not implemented yet. Unsettled grammar and API details remain provisional.
+Status: implementation started after the planning PR. The source foundation and filter layer implement all four operations, extras, conjunctions, negation, type-dependent built-in operators, inferred parameters, native incremental completion, and create-error-based runtime failures. Overrides, nested scopes, and the builder remain subsequent required layers. Unsettled grammar and API details remain provisional.
 
 This plan supports [the project goals](goals.md). The initial scope prioritizes a compelling TypeScript demonstration and a small working language.
 
@@ -117,7 +117,7 @@ The owner has authorized implementation in native GitHub stacked PRs. Keep the p
 ## Implementation layers
 
 1. Registered source foundation: direct arrays, configuration objects, getters, singular/plural resolution, all four unfiltered result operations, create-error-based failures, and native language-service completion checks. Implemented locally in the first dependent PR; filters and extras execution are not included.
-2. Filter grammar: literal and parameter operands, registered extras, conjunctions and negation, type-dependent built-in operators, conditional parameter arity, and matching runtime behavior. Extend editor checks at every token boundary.
+2. Filter grammar: implemented in the next dependent PR with literal and parameter operands, registered extras, conjunctions and negation, type-dependent built-in operators, conditional parameter arity, and matching runtime behavior. Native language-service checks cover token boundaries and compiler rejections. Expression unions must be narrowed before calling to preserve conditional argument arity.
 3. Operator overrides: explicit field-path targeting with shared runtime and type contracts, collection isolation, and completion coverage.
 4. Correlated nested conditions: scope boundaries, outer-item references, compatible field comparisons, and optional nested-object behavior.
 5. Fluent builder: immutable chains, all four terminals, typed parameters, and scoped callbacks using the same operator and evaluation semantics. Verify parity against string queries.

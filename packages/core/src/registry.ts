@@ -4,6 +4,7 @@ export interface RegisteredSource {
   name: string;
   plural: string;
   read: () => readonly object[];
+  extras: ReadonlyMap<string, (item: object) => boolean>;
 }
 
 const reservedNames = new Set(['first', 'any', 'no', 'where', 'and', 'not', 'is']);
@@ -53,9 +54,29 @@ export function registerSources(context: unknown): RegisteredSource[] {
       throw new QueryRegistrationError({ subject: name, reason: 'Expected an array or a collection getter.' });
     }
 
+    const extras = new Map<string, (item: object) => boolean>();
+
     if (definition?.extras !== undefined) {
       if (!isObject(definition.extras) || Object.values(definition.extras).some((extra) => typeof extra !== 'function')) {
         throw new QueryRegistrationError({ subject: name, reason: 'Extras must be named predicate functions.' });
+      }
+
+      for (const [key, predicate] of Object.entries(definition.extras)) {
+        validateName(key, name);
+
+        if (typeof predicate !== 'function') {
+          throw new QueryRegistrationError({ subject: name, reason: 'Extras must be named predicate functions.' });
+        }
+
+        extras.set(key, (item) => {
+          const result: unknown = Reflect.apply(predicate, undefined, [item]);
+
+          if (typeof result !== 'boolean') {
+            throw new TypeError(`Extra "${key}" must return a boolean.`);
+          }
+
+          return result;
+        });
       }
     }
 
@@ -67,7 +88,7 @@ export function registerSources(context: unknown): RegisteredSource[] {
       names.set(alias, name);
     }
 
-    sources.push({ name, plural, read: () => readCollection(collection, name) });
+    sources.push({ name, plural, read: () => readCollection(collection, name), extras });
   }
 
   return sources;

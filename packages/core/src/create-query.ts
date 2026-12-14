@@ -2,9 +2,13 @@ import { QuerySyntaxError } from './errors.js';
 
 import { registerSources } from './registry.js';
 
-import type { CheckedQuery, CheckedRegistration, Collection, CollectionItem, QueryResult } from './types.js';
+import { executeQuery } from './execute.js';
 
-/** Captures source types and returns a context-specific query function. This foundation supports unfiltered operations. */
+import { parseQuery } from './parse.js';
+
+import type { CheckedQuery, CheckedRegistration, Collection, CollectionItem, QueryArguments, QueryResult } from './types.js';
+
+/** Captures the registry for incremental query validation, typed parameters, and execution. */
 export function createQuery<
   const Sources extends Record<string, Collection>,
   const Context extends Record<string, Collection | { collection: Collection; plural?: string }>,
@@ -21,32 +25,17 @@ export function createQuery<
 ) {
   const sources = registerSources(context);
 
-  function query<const Expression extends string>(expression: CheckedQuery<Context, Expression>): QueryResult<Context, Expression>;
+  function query<const Expression extends string, const Given extends object>(
+    expression: CheckedQuery<Context, Expression>,
+    ...args: QueryArguments<Context, NoInfer<Expression>, Given>
+  ): QueryResult<Context, Expression>;
 
   function query(expression: unknown, ...args: unknown[]): unknown {
-    if (typeof expression !== 'string' || args.length !== 0) {
-      throw new QuerySyntaxError({ expression, reason: 'Expected one query string without a parameter argument.' });
+    if (typeof expression !== 'string') {
+      throw new QuerySyntaxError({ expression, reason: 'Expected a query string.' });
     }
 
-    for (const source of sources) {
-      if (expression === source.plural) {
-        return [...source.read()];
-      }
-
-      if (expression === `first ${source.name}`) {
-        return source.read()[0];
-      }
-
-      if (expression === `any ${source.plural}`) {
-        return source.read().length > 0;
-      }
-
-      if (expression === `no ${source.plural}`) {
-        return source.read().length === 0;
-      }
-    }
-
-    throw new QuerySyntaxError({ expression, reason: 'Expected a registered plural subject or first/any/no followed by its subject.' });
+    return executeQuery(parseQuery(expression, sources), args);
   }
 
   return query;

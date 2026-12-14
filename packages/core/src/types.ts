@@ -1,3 +1,7 @@
+import type { Conditions, Suggest, Valid } from './condition-types.js';
+
+import type { Tokens } from './syntax.js';
+
 export type Collection = readonly object[] | (() => readonly object[]);
 
 export type CollectionItem<Source> = Source extends () => readonly (infer Item)[]
@@ -9,6 +13,11 @@ export type CollectionItem<Source> = Source extends () => readonly (infer Item)[
 type SourceOf<Definition> = Definition extends { collection: infer Source } ? Source : Definition;
 type Subject<Context> = string extends keyof Context ? never : Extract<keyof Context, string>;
 type Plural<Context, Name extends Subject<Context>> = Context[Name] extends { plural: infer Name extends string } ? Name : `${Name}s`;
+type Extras<Definition> = Definition extends { extras: infer Predicates }
+  ? string extends keyof Predicates
+    ? never
+    : Extract<keyof Predicates, string>
+  : never;
 
 export type CheckedRegistration<Definition> = Definition extends { plural: infer Name extends string }
   ? string extends Name
@@ -16,30 +25,91 @@ export type CheckedRegistration<Definition> = Definition extends { plural: infer
     : unknown
   : unknown;
 
+/** Finite subject/operation headers. CheckedQuery validates the supplied filter expression lazily. */
 export type QueryExpression<Context> = {
   [Name in Subject<Context>]: Plural<Context, Name> | `first ${Name}` | `any ${Plural<Context, Name>}` | `no ${Plural<Context, Name>}`;
 }[Subject<Context>];
 
-type FirstWord<Value extends string> = Value extends `${infer Head} ${string}` ? Head : Value;
-type Suggestions<Allowed extends string, Input extends string> = Input extends `${infer Head} ${infer Rest}`
-  ? `${Head} ${Suggestions<Allowed extends `${Head} ${infer Tail}` ? Tail : never, Rest>}`
-  : FirstWord<Allowed>;
+type AfterSubject<Item, Predicates extends string, Rest extends string[], Prefix extends string> = Rest extends []
+  ? Valid<{}>
+  : Rest extends ['']
+    ? Valid<{}> | Suggest<`${Prefix}where`>
+    : Rest extends [infer Head extends string, ...infer Tail extends string[]]
+      ? Head extends 'where'
+        ? Conditions<Item, Predicates, Tail, `${Prefix}where `>
+        : Tail extends []
+          ? Suggest<`${Prefix}where`>
+          : never
+      : never;
+
+type Header<
+  Item,
+  Predicates extends string,
+  Expected extends string[],
+  Rest extends string[],
+  Prefix extends string = '',
+> = Expected extends [infer Head extends string, ...infer Tail extends string[]]
+  ? Rest extends [infer Given extends string, ...infer Remaining extends string[]]
+    ? Given extends Head
+      ? Header<Item, Predicates, Tail, Remaining, `${Prefix}${Given} `>
+      : Remaining extends []
+        ? Suggest<`${Prefix}${Head}`>
+        : never
+    : Suggest<`${Prefix}${Head}`>
+  : AfterSubject<Item, Predicates, Rest, Prefix>;
+
+type Analysis<Context, Input extends string> =
+  Tokens<Input> extends infer Words extends string[]
+    ? {
+        [Name in Subject<Context>]: {
+          [Expression in Plural<Context, Name> | `first ${Name}` | `any ${Plural<Context, Name>}` | `no ${Plural<Context, Name>}`]: Header<
+            CollectionItem<SourceOf<Context[Name]>>,
+            Extras<Context[Name]>,
+            Tokens<Expression>,
+            Words
+          >;
+        }[Plural<Context, Name> | `first ${Name}` | `any ${Plural<Context, Name>}` | `no ${Plural<Context, Name>}`];
+      }[Subject<Context>]
+    : never;
+
+type Suggestions<Result> = Result extends Suggest<infer Text> ? Text : never;
+type Accepted<Result> = Extract<Result, Valid<unknown>>;
+type IsUnion<Input, Whole = Input> = Input extends Whole ? ([Whole] extends [Input] ? false : true) : never;
 
 /** Completes the current word while checking every previous word. Incomplete queries remain invalid calls. */
-export type CheckedQuery<Context, Input extends string> = string extends Input
-  ? never
-  : Input extends QueryExpression<Context>
-    ? Input
-    : Input extends Suggestions<QueryExpression<Context>, Input>
-      ? never
-      : Suggestions<QueryExpression<Context>, Input>;
+export type CheckedQuery<Context, Input extends string> =
+  true extends IsUnion<Input>
+    ? never
+    : Input extends unknown
+      ? string extends Input
+        ? never
+        : ([Accepted<Analysis<Context, Input>>] extends [never] ? never : Input) | Exclude<Suggestions<Analysis<Context, Input>>, Input>
+      : never;
+
+export type QueryParameters<Context, Input extends string> = [Accepted<Analysis<Context, Input>>] extends [never]
+  ? {}
+  : Accepted<Analysis<Context, Input>> extends Valid<infer Parameters>
+    ? Parameters
+    : {};
+
+export type QueryArguments<Context, Input extends string, Given extends object> = keyof QueryParameters<Context, Input> extends never
+  ? []
+  : [parameters: Given & QueryParameters<Context, Input> & Record<Exclude<keyof Given, keyof QueryParameters<Context, Input>>, never>];
+
+type QueryHead<Words extends string[]> = Words extends [infer Head extends string, ...infer Tail extends string[]]
+  ? Head extends 'first' | 'any' | 'no'
+    ? Tail extends [infer Name extends string, ...string[]]
+      ? `${Head} ${Name}`
+      : never
+    : Head
+  : never;
 
 export type QueryResult<Context, Expression extends string> = {
-  [Name in Subject<Context>]: Expression extends `first ${Name}`
+  [Name in Subject<Context>]: QueryHead<Tokens<Expression>> extends `first ${Name}`
     ? CollectionItem<SourceOf<Context[Name]>> | undefined
-    : Expression extends `any ${Plural<Context, Name>}` | `no ${Plural<Context, Name>}`
+    : QueryHead<Tokens<Expression>> extends `any ${Plural<Context, Name>}` | `no ${Plural<Context, Name>}`
       ? boolean
-      : Expression extends Plural<Context, Name>
+      : QueryHead<Tokens<Expression>> extends Plural<Context, Name>
         ? CollectionItem<SourceOf<Context[Name]>>[]
         : never;
 }[Subject<Context>];

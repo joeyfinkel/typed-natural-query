@@ -1,8 +1,8 @@
 # Type-dependent operators
 
-Status: design proposal. Dollar-prefixed parameters, negated extras, and type-dependent operator selection are confirmed requirements. The inventory and detailed semantics below are recommendations to settle before implementation.
+Status: the built-in inventory, dollar-prefixed parameters, negated extras, and presence semantics below are implemented in the filter layer. Collection-specific overrides remain required follow-up scope. Other explicitly marked proposals remain open.
 
-This design extends [the goals](goals.md) and [the plan](plan.md). It describes intended behavior, not currently implemented APIs.
+This design extends [the goals](goals.md) and [the plan](plan.md). Implemented behavior and follow-up proposals are distinguished below.
 
 ## Parameters and extras
 
@@ -16,7 +16,7 @@ query('parts where kind is not web');
 
 Extras are registered boolean predicates. `not open` negates the result of `open`; it is distinct from the `no parts` operation, which checks whether the entire filtered result is empty. Negation binds to the immediately following extra or comparison, not to the rest of the conjunction. General `not` before arbitrary expressions is outside this proposal.
 
-## Proposed first-milestone vocabulary
+## Implemented built-in vocabulary
 
 | Field type                                           | Operators                                                      | Operand                                                         |
 | ---------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------- |
@@ -51,15 +51,23 @@ query('parts where tags is not empty');
 
 These examples assume matching fields exist in the registered part type. Equality against `kind: 'web' | 'backend'` accepts only that union. A prefix comparison against the same field accepts any string. A threshold comparison against `priority: 1 | 2 | 3` accepts any number. Array membership against `tags: readonly ('featured' | 'internal')[]` accepts only the element union. Unsupported operators must be rejected, such as `archived is greater than 3` for a boolean field.
 
-Infer parameters from the operator's operand type, not always from the field type. Require repeated uses of a parameter to satisfy every use. A conflicting reuse fails rather than widening the parameter to a permissive union. Require every referenced parameter at execution and reject extra keys, including keys on objects supplied through variables. Expose the argument only when references exist, both on the string API and builder terminals. Never silently skip clauses for undefined. Quoted dollar-prefixed text is not a parameter reference. Parameter-name characters and diagnostics for undefined arguments still need to be finalized. Runtime parameter failures use the create-error-based error contract described in the goals.
+Infer parameters from the operator's operand type, not always from the field type. Require repeated uses of a parameter to satisfy every use. A conflicting reuse fails rather than widening the parameter to a permissive union. Require every referenced parameter at execution and reject extra keys, including keys on objects supplied through variables. Expose the argument only when references exist; the future builder terminals must follow the same rule. Never silently skip clauses for undefined. Quoted dollar-prefixed text is not a parameter reference. Parameter names use ASCII identifiers, and built-in value operators reject nullish or non-finite parameter values. Runtime parameter failures use the create-error-based error contract described in the goals.
 
-## Runtime semantics proposal
+## Runtime semantics
 
 Use strict primitive equality for `is` and its complement for `is not`, without coercion. String matching is case-sensitive. Numeric operators use numeric ordering. Array membership uses strict primitive equality; array emptiness means a length of zero. This proposal does not support object membership or deep equality.
 
 For nullable fields, value operators require present operands: a missing or null value fails both positive and negative value comparisons. Explicit null and undefined operators handle absence. Thus `kind is not web` does not implicitly select missing kinds, and `tags does not contain featured` does not implicitly select missing arrays. This confirmed policy differs from the complement of equality across all JavaScript values. Empty arrays satisfy `is empty` and `does not contain`, and fail `contains`.
 
-Recommend exposing specialized operators only when every non-nullish member of the declared field type supports them. A `string | number` field can use equality but not string matching or numeric ordering. Determine support from the whole type rather than accidentally distributing a conditional type over each union member. Fields typed `any`, `unknown`, or `never` need an explicit policy; do not silently expose every operator. Non-finite numbers also require a runtime policy before numeric semantics are considered complete.
+Expose specialized operators only when every non-nullish member of the declared field type supports them. A `string | number` field can use equality but not string matching or numeric ordering. Determine support from the whole type rather than accidentally distributing a conditional type over each union member. Fields typed `any`, `unknown`, or `never` expose no built-in value operators. Non-finite numbers are rejected at runtime. Field declarations and literal unions are not reconstructed from runtime values; the static registry remains the source of those checks.
+
+## Implemented filter grammar
+
+The filter layer accepts an operation and subject, optionally followed by `where` and one or more clauses joined with `and`. A clause is an extra, `not` followed by an extra, or a field followed by a supported operator and its operand when required. Nested scopes and dotted field references are implemented in a later layer.
+
+Names and parameters use ASCII identifiers matching `[A-Za-z_][A-Za-z0-9_]*`. Keywords are case-sensitive. Spaces, tabs, carriage returns, and newlines separate tokens; surrounding and repeated whitespace are accepted. Single- and double-quoted string values support escaped quotes, backslashes, and `\n`, `\r`, and `\t`. Unquoted values cannot contain dots or reserved grammar words. Decimal numbers may have a leading minus and a fractional part; exponent notation, a leading plus, and leading-zero integers are not numeric syntax. Quote numeric-looking text when it is intended as a string.
+
+Only complete single-literal queries are callable. Narrow a union of query expressions before execution to preserve parameter-dependent argument arity. The editor can still complete incomplete expressions. Broad string operands offer quote and parameter entry points rather than enumerating arbitrary strings. Widened registry and extra keys cannot introduce unchecked vocabulary.
 
 ## Incremental completion proposal
 
@@ -81,4 +89,4 @@ Completion must follow the operator's grammar state as well as the field type:
 
 These are next-token descriptions; the language-service prototype must verify actual completion entries and replacement spans. Literal suggestions, parameter entry, nullish branches, partial tokens, and multiword operators must coexist without accepting invalid complete expressions. A completed operand or no-operand operator allows a conjunction; `and` inside a quoted value must remain part of the value.
 
-The existing equality-only completion examples in the goals document establish the minimum behavior, not an exhaustive list of suggestions after this proposal is adopted. A string field such as `kind` would also expose its supported string operators.
+The completion examples in the goals document establish minimum behavior rather than an exhaustive list. A string field such as `kind` also exposes its supported string operators.
