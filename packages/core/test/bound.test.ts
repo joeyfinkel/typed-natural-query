@@ -80,7 +80,7 @@ describe('source-bound public queries', () => {
     expect(queries.users('any where role is admin')).toBe(true);
     expect(queries.fish('none where id is 3')).toBe(true);
     expectTypeOf(queries.users('all')).toEqualTypeOf<{ readonly role: 'admin' }[]>();
-    expect(typeof queries).toBe('object');
+    expect(typeof queries).toBe('function');
   });
 
   it('evaluates getter sources at execution for both entry points', () => {

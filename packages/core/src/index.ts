@@ -3,6 +3,7 @@ export { QueryError, QueryEvaluationError, QueryParameterError, QueryRegistratio
 export type { Collection, CollectionItem } from './types.js';
 export type {
   BoundQuery,
+  ContextQuery,
   QueryRegistry,
   CheckedBoundQuery as CheckedQuery,
   BoundParameters as QueryParameters,

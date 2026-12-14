@@ -1,6 +1,6 @@
 # Project goals
 
-Status: the public query model now selects the source outside the string. This supersedes the earlier subject-prefixed syntax. Source registration and filters are implemented; overrides, correlated nesting, and the fluent builder remain required subsequent layers.
+Status: the public query model supports subject-based strings and bound source-free strings together. Source registration and filters are implemented; overrides, correlated nesting, and the fluent builder remain required subsequent layers.
 
 ## Purpose
 
@@ -26,7 +26,7 @@ query('first where id is $id', { id: partId });
 
 A single-source configuration object is also accepted: `createQuery({ collection: parts, extras })`. Predicate callbacks infer their item types from the collection without annotations or a `defineSource` helper.
 
-A registry returns source-specific functions selected by plural property names. The registry itself is not callable and does not silently choose a default source:
+A registry returns a callable subject-based query with source-specific functions selected by plural property names. Binding adds accessors without replacing the callable; the callable requires an explicit subject:
 
 ```ts
 const queries = createQuery({
@@ -46,9 +46,11 @@ const queries = createQuery({
 queries.parts('where open and kind is web');
 queries.users('any where role is admin');
 queries.people('first where id is $id', { id: personId });
+queries('parts where open and kind is web');
+queries('first person where id is $id', { id: personId });
 ```
 
-Registry keys are canonical singular names. Append `s` to derive the accessor unless the source configuration supplies a literal `plural` override. Irregular and invariant forms use overrides, such as `person` to `people` and `fish` to `fish`. This is a predictable naming rule, not an English inflection engine. The plural now names a function property; it is not a word in the query string.
+Registry keys are canonical singular names. Append `s` to derive the accessor unless the source configuration supplies a literal `plural` override. Irregular and invariant forms use overrides, such as `person` to `people` and `fish` to `fish`. This is a predictable naming rule, not an English inflection engine. The plural names both a bound function property and the collection in subject-based strings.
 
 Both forms share the same grammar, field and extra vocabulary, operator contracts, parameter inference, runtime semantics, and errors. Registration must reject ambiguous accessor names. Widened or pattern-typed names cannot introduce statically unchecked vocabulary.
 

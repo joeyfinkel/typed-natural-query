@@ -1,6 +1,6 @@
 # Project plan
 
-Status: the public query model selects a source before the string. Both a single-source callable and registry accessors are supported. Source registration, filters, typed built-in operators, parameters, and source-free completion are implemented; overrides, nested scopes, and the builder are subsequent required layers.
+Status: the public query model supports subject-based strings and bound source-free strings on the same registered callable. Single-source calls remain supported. Source registration, filters, typed built-in operators, parameters, and incremental completion are implemented; overrides, nested scopes, and the builder are subsequent required layers.
 
 This plan supports [the project goals](goals.md). The purpose remains a fun, understandable demonstration of TypeScript's capabilities.
 
@@ -9,7 +9,7 @@ This plan supports [the project goals](goals.md). The purpose remains a fun, und
 - [x] Support `createQuery(collection, options?)` and `createQuery({ collection, extras? })` for one bound callable.
 - [x] Support `createQuery({ part: ..., user: ... })` returning bound accessors such as `queries.parts(...)` and `queries.users(...)`.
 - [x] Derive accessor plurals by appending `s` to singular registry keys; allow literal `plural` overrides.
-- [x] Move the source outside the expression: `where ...`, `first where ...`, `any where ...`, and `none where ...`.
+- [x] Support bound expressions (`where ...`, `first where ...`, `any where ...`, and `none where ...`) alongside subject-based calls on the registered query function. Infer each result with a generic conditional type rather than operation-specific return overloads.
 - [x] Support unfiltered `all`, `first`, `any`, and `none` expressions; reject execution of empty or incomplete input.
 - [x] Share type-level and runtime semantics across both source-selection forms.
 - [x] Require incremental IntelliSense through every part, including multiword operators.

@@ -1,6 +1,6 @@
 # typed-natural-query
 
-An experimental query language with incremental TypeScript checking, source-specific vocabulary, and inferred result and parameter types. Select the source outside the string.
+An experimental query language with incremental TypeScript checking, source-specific vocabulary, and inferred result and parameter types. Select the source in the string or through a bound accessor.
 
 ```ts
 import { createQuery } from 'typed-natural-query';
@@ -49,13 +49,17 @@ const queries = createQuery({
 
 queries.parts('where open and kind is web');
 queries.people('first where id is $id', { id: 1 });
+queries('parts where open and kind is web');
+queries('first person where id is $id', { id: 1 });
+queries('any parts where open');
+queries('no parts where open');
 ```
 
-Registry keys are singular. Accessors default to the key followed by `s`; literal `plural` overrides handle irregular or invariant names. Source configurations infer predicate item types from their sibling collection. The registry itself is not callable. An object whose top-level `collection` property is an array or getter uses the single-source configuration form.
+Registry keys are singular. Accessors default to the key followed by `s`; literal `plural` overrides handle irregular or invariant names. Source configurations infer predicate item types from their sibling collection. The returned function accepts subject-based strings and exposes bound accessors at the same time. Both forms share registration, parsing, execution, and parameter validation. An object whose top-level `collection` property is an array or getter uses the single-source configuration form.
 
 Only guaranteed names are exposed: optional direct-source extras do not add predicate vocabulary, and a conditional source definition with different effective plurals must be narrowed before selecting its accessor. Configured sources can use inherited collection getters. Sources are dense arrays of TypeScript objects, including array or callable rows; sparse arrays and primitive rows fail evaluation consistently.
 
-Unfiltered expressions are `all`, `first`, `any`, and `none`. An explicit `all where ...` is also accepted. Empty input and unfinished conditions are editing states, not executable queries. The earlier `parts where ...` and `first part where ...` strings are no longer public syntax.
+Bound unfiltered expressions are `all`, `first`, `any`, and `none`. An explicit `all where ...` is also accepted. Subject-based expressions start with the plural name, `first` followed by the singular name, or `any` / `no` followed by the plural name. Each supports an optional `where` clause. Empty input and unfinished conditions are editing states, not executable queries. A single generic call signature infers arrays, an item or undefined, or a boolean from the expression in each form.
 
 Use registered extras, `not` before an extra, field comparisons, and `and` conjunctions. An extra can share a field name: its bare name selects the extra, while a following operator selects the field comparison.
 
