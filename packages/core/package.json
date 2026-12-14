@@ -1,0 +1,22 @@
+{
+  "name": "@typed-natural-query/core",
+  "version": "0.0.0",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "prepack": "vp pack"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.3",
+    "vite-plus": "^1.5.0"
+  }
+}
