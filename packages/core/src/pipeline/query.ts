@@ -51,8 +51,19 @@ class PipelinePlan {
     let prefix = this.context.cache.get(key);
 
     if (!prefix) {
-      const parsed = parsePipeline(expression, this.prefix?.parsed.fields, this.context.extras);
-      prefix = Object.freeze({ parent: this.prefix, parsed, expression: [this.prefix?.expression, expression].filter(Boolean).join(' ') });
+      let parsed = parsePipeline(expression, this.prefix?.parsed.fields, this.context.extras, this.prefix?.parsed.stages.at(-1));
+      let parent = this.prefix;
+
+      if (parsed.continuation && this.prefix) {
+        parsed = Object.freeze({
+          ...parsed,
+          operation: parsed.operation ?? this.prefix.parsed.operation,
+          stages: Object.freeze([...this.prefix.parsed.stages.slice(0, -1), ...parsed.stages]),
+        });
+        parent = this.prefix.parent;
+      }
+
+      prefix = Object.freeze({ parent, parsed, expression: [this.prefix?.expression, expression].filter(Boolean).join(' ') });
       this.context.cache.set(key, prefix);
     }
 

@@ -113,7 +113,7 @@ type ValidCondition<Row, Text extends string> =
             : false
         : false
     : false;
-type ValidWhere<S extends State<unknown>, Text extends string> = Text extends S['extras'] | `not ${S['extras']}`
+type ValidConditionText<S extends State<unknown>, Text extends string> = Text extends S['extras'] | `not ${S['extras']}`
   ? true
   : ValidCondition<S['row'], Text>;
 type EscapeLiteral<Text extends string> = Text extends `${infer Head}${infer Rest}`
@@ -143,8 +143,8 @@ type HintTokens<Text extends string> = [Lex<Text>] extends [never]
     : Lex<`${Text}'`>
   : Lex<Text>;
 
-type CheckedWhere<S extends State<unknown>, Text extends string> =
-  ValidWhere<S, Text> extends true
+type CheckedCondition<S extends State<unknown>, Text extends string> =
+  ValidConditionText<S, Text> extends true
     ? Text
     : Exclude<S['extras'] | `not ${S['extras']}` | EqualityHints<S['row']> | `${Spelling<NumericField<S['row']>>} > $`, Text>;
 type Atom<Row, Text extends string> = Text extends `$${string}`
@@ -405,7 +405,7 @@ type Select<S extends State<unknown>, Text extends string> = State<
   S['operation'],
   never
 > &
-  History<S, ['select', Text]>;
+  History<S, ['select', Text]> & { filtering: false };
 type NarrowEquality<Row, Key extends PropertyKey, Value> = Row extends unknown
   ? Key extends keyof Row
     ? Row[Key] extends Parameter<string> | Coalesced<unknown[]>
@@ -425,7 +425,7 @@ type NarrowWhere<Row, Text extends string> =
         : Row
     : Row;
 
-type Where<S extends State<unknown>, Text extends string> = State<
+type WhereOne<S extends State<unknown>, Text extends string> = State<
   NarrowWhere<S['row'], Text>,
   S['select'] & Constraints<S['row'], Text>,
   S['where'] & Filter<S['row'], Text>,
@@ -433,7 +433,36 @@ type Where<S extends State<unknown>, Text extends string> = State<
   S['operation'],
   S['extras']
 > &
-  History<S, ['where', Text]>;
+  History<S, ['where', Text]> & { filtering: true };
+type WhereConditions<S extends State<unknown>, Tokens extends string[], Current extends string[] = []> = Tokens extends [
+  infer Head extends string,
+  ...infer Rest extends string[],
+]
+  ? Head extends 'and'
+    ? ValidConditionText<S, Join<Current>> extends true
+      ? WhereConditions<WhereOne<S, Join<Current>>, Rest>
+      : never
+    : WhereConditions<S, Rest, [...Current, Head]>
+  : ValidConditionText<S, Join<Current>> extends true
+    ? WhereOne<S, Join<Current>>
+    : never;
+type Where<S extends State<unknown>, Text extends string> = WhereConditions<S, Lex<Text>>;
+type ValidWhere<S extends State<unknown>, Text extends string> = [Where<S, Text>] extends [never] ? false : true;
+type ConditionHints<
+  S extends State<unknown>,
+  Tokens extends string[],
+  Current extends string[] = [],
+  Prefix extends string = '',
+> = Tokens extends [infer Head extends string, ...infer Rest extends string[]]
+  ? Head extends 'and'
+    ? ValidConditionText<S, Join<Current>> extends true
+      ? ConditionHints<WhereOne<S, Join<Current>>, Rest, [], `${Prefix}${Join<Current>} and `>
+      : never
+    : ConditionHints<S, Rest, [...Current, Head], Prefix>
+  : `${Prefix}${CheckedCondition<S, Join<Current>>}`;
+type CheckedWhere<S extends State<unknown>, Text extends string> =
+  ValidWhere<S, Text> extends true ? Text : Exclude<ConditionHints<S, HintTokens<Text>>, Text>;
+
 type Stage<S extends State<unknown>, Text extends string> = Text extends `select ${infer Body}`
   ? [Projection<S['row'], Body>] extends [never]
     ? never
@@ -442,12 +471,16 @@ type Stage<S extends State<unknown>, Text extends string> = Text extends `select
     ? ValidWhere<S, Body> extends true
       ? Where<S, Body>
       : never
-    : never;
+    : Text extends `and ${infer Body}`
+      ? S extends { filtering: true }
+        ? Where<S, Body>
+        : never
+      : never;
 type Scan<S extends State<unknown>, Tokens extends string[], Current extends string = ''> = Tokens extends [
   infer Word extends string,
   ...infer Rest extends string[],
 ]
-  ? Word extends 'select' | 'where'
+  ? Word extends 'select' | 'where' | 'and'
     ? Current extends ''
       ? Scan<S, Rest, Word>
       : Scan<Stage<S, Current>, Rest, Word>
@@ -482,7 +515,11 @@ type StageHints<S extends State<unknown>, Tokens extends string[]> = Tokens exte
   ? `select ${SelectionHints<S['row'], Body>}`
   : Tokens extends ['where', ...infer Body extends string[]]
     ? `where ${CheckedWhere<S, Join<Body>>}`
-    : 'select' | 'where';
+    : Tokens extends ['and', ...infer Body extends string[]]
+      ? S extends { filtering: true }
+        ? `and ${CheckedWhere<S, Join<Body>>}`
+        : never
+      : 'select' | 'where' | (S extends { filtering: true } ? 'and' : never);
 
 /** Walk completed stages before offering suggestions against the vocabulary at the cursor. */
 type PipelineHints<
@@ -491,7 +528,7 @@ type PipelineHints<
   Current extends string[] = [],
   Prefix extends string = '',
 > = Tokens extends [infer Head extends string, ...infer Rest extends string[]]
-  ? Head extends 'select' | 'where'
+  ? Head extends 'select' | 'where' | 'and'
     ? Current extends []
       ? PipelineHints<S, Rest, [Head], Prefix>
       : [Stage<S, Join<Current>>] extends [never]
@@ -500,7 +537,9 @@ type PipelineHints<
     : PipelineHints<S, Rest, [...Current, Head], Prefix>
   :
       | `${Prefix}${StageHints<S, Current>}`
-      | ([Stage<S, Join<Current>>] extends [never] ? never : `${Prefix}${Join<Current>} ${'select' | 'where'}`);
+      | ([Stage<S, Join<Current>>] extends [never]
+          ? never
+          : `${Prefix}${Join<Current>} ${'select' | 'where' | (Stage<S, Join<Current>> extends { filtering: true } ? 'and' : never)}`);
 
 interface Subject {
   name: string;

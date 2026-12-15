@@ -1,6 +1,6 @@
 import { QueryEvaluationError, QueryParameterError } from '../errors.js';
 
-import type { Operation, Stage, Value } from './parse.js';
+import type { Condition, Operation, Stage, Value } from './parse.js';
 
 type Namespace = 'select' | 'where';
 interface Requirement {
@@ -25,7 +25,9 @@ function requirements(stages: readonly Stage[]) {
     result[section].set(name, { required: required || previous?.required === true, numeric: numeric || previous?.numeric === true });
   };
 
-  for (const stage of stages) {
+  for (const stage of stages.flatMap<Exclude<Stage, { kind: 'conjunction' }>>((stage) =>
+    stage.kind === 'conjunction' ? stage.conditions : [stage],
+  )) {
     if (stage.kind === 'select') {
       const next = new Map<string, string>();
 
@@ -154,6 +156,46 @@ function parameters(stages: readonly Stage[], args: unknown[]) {
   return result;
 }
 
+function matches(
+  condition: Condition,
+  row: object,
+  values: ReadonlyMap<string, unknown>,
+  extras: ReadonlyMap<string, (row: object) => boolean>,
+  subject: string,
+) {
+  try {
+    if (condition.kind === 'predicate') {
+      const predicate = extras.get(condition.name);
+
+      if (!predicate) {
+        throw new TypeError('Registered predicate is unavailable.');
+      }
+
+      return condition.negate ? !predicate(row) : predicate(row);
+    }
+
+    const right = condition.value.kind === 'parameter' ? values.get(condition.value.name) : condition.value.value;
+
+    if (condition.value.kind === 'parameter' && condition.value.optional && right === undefined) {
+      return true;
+    }
+
+    const left: unknown = Reflect.get(row, condition.field);
+
+    if (condition.operator === '=') {
+      return left === right;
+    }
+
+    if (typeof left !== 'number' || !Number.isFinite(left) || typeof right !== 'number') {
+      throw new TypeError('Numeric comparisons require finite numbers.');
+    }
+
+    return left > right;
+  } catch (cause) {
+    throw new QueryEvaluationError({ subject, field: condition.kind === 'predicate' ? condition.name : condition.field }, { cause });
+  }
+}
+
 /** Eager stage order is observable: each stage finishes before the next starts, including before terminals. */
 export function executePipeline(
   stages: readonly Stage[],
@@ -168,34 +210,9 @@ export function executePipeline(
 
   for (const stage of stages) {
     try {
-      if (stage.kind === 'predicate') {
-        const predicate = extras.get(stage.name);
-
-        if (!predicate) {
-          throw new TypeError('Registered predicate is unavailable.');
-        }
-
-        rows = rows.filter((row) => (stage.negate ? !predicate(row) : predicate(row)));
-      } else if (stage.kind === 'where') {
-        const right = stage.value.kind === 'parameter' ? values.where.get(stage.value.name) : stage.value.value;
-
-        if (stage.value.kind === 'parameter' && stage.value.optional && right === undefined) {
-          continue;
-        }
-
-        rows = rows.filter((row) => {
-          const left: unknown = Reflect.get(row, stage.field);
-
-          if (stage.operator === '=') {
-            return left === right;
-          }
-
-          if (typeof left !== 'number' || !Number.isFinite(left) || typeof right !== 'number') {
-            throw new TypeError('Numeric comparisons require finite numbers.');
-          }
-
-          return left > right;
-        });
+      if (stage.kind !== 'select') {
+        const conditions = stage.kind === 'conjunction' ? stage.conditions : [stage];
+        rows = rows.filter((row) => conditions.every((condition) => matches(condition, row, values.where, extras, subject)));
       } else {
         rows = rows.map((row) => {
           const output: Record<string, unknown> = {};
@@ -209,6 +226,10 @@ export function executePipeline(
         });
       }
     } catch (cause) {
+      if (cause instanceof QueryEvaluationError) {
+        throw cause;
+      }
+
       throw new QueryEvaluationError(
         { subject, ...(stage.kind === 'where' ? { field: stage.field } : stage.kind === 'predicate' ? { field: stage.name } : {}) },
         { cause },

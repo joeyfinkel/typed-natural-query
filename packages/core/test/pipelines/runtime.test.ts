@@ -27,6 +27,62 @@ const items: Part[] = [
 const definition = defineQuery<Part>()();
 const expression = 'select id, kind, archived as hidden where hidden = $hidden select id, kind';
 
+it('continues only the preceding filter with immutable conjunctions', () => {
+  const query = createQuery({ collection: items, extras: { open: (part) => !part.archived } });
+  const base = query.build('where open');
+  const web = base('and kind = $kind').select('id');
+
+  expect(web.run({ where: { kind: 'web' } })).toEqual([{ id: 1 }, { id: 3 }]);
+  expect(base.run()).toEqual([items[0], items[2]]);
+  expect(query("where open and kind = 'web' select id")).toEqual([{ id: 1 }, { id: 3 }]);
+  expect(query.where("open and kind = 'web'").select('id').run()).toEqual([{ id: 1 }, { id: 3 }]);
+  expect(query('select id, kind where id > $minimum and kind = $kind?', { where: { minimum: 0 } })).toEqual(
+    items.map(({ id, kind }) => ({ id, kind })),
+  );
+  expect(definition.build('first where id > 0')('and id = 3').run(items)).toBe(items[2]);
+  const registry = createQuery({ sources: { part: items } });
+
+  expect(registry("parts where id > 0 and kind = 'web' select id")).toEqual([{ id: 1 }, { id: 3 }]);
+  expect(registry.parts.where('id > 0')('and id = 1').run()).toEqual([items[0]]);
+
+  for (const expression of ['and id = 1', 'select id and id = 1', 'where id > 0 select id and id = 1', 'where id > 0 and']) {
+    expect(() => Reflect.apply(query, undefined, [expression])).toThrow(QuerySyntaxError);
+  }
+
+  expect(() => Reflect.apply(base.select('id'), undefined, ['and id = 1'])).toThrow(QuerySyntaxError);
+  expect(() => Reflect.apply(base('first'), undefined, ['and id = 1'])).toThrow(QuerySyntaxError);
+  expect(createQuery({ collection: [{ label: 'and' }] })("where label = 'and' and label = 'and'")).toEqual([{ label: 'and' }]);
+});
+
+it('evaluates conjunctions per row while keeping distinct where stages eager', () => {
+  const calls: string[] = [];
+  const query = createQuery({
+    collection: items,
+    extras: {
+      one: (part) => {
+        calls.push(`one:${part.id}`);
+
+        return part.id !== 2;
+      },
+      two: (part) => {
+        calls.push(`two:${part.id}`);
+
+        return true;
+      },
+    },
+  });
+  const base = query.build('where one');
+
+  expect(base('and two').first().run()).toBe(items[0]);
+  expect(calls).toEqual(['one:1', 'two:1', 'one:2', 'one:3', 'two:3']);
+  calls.length = 0;
+  base.where('two').run();
+  expect(calls).toEqual(['one:1', 'one:2', 'one:3', 'two:1', 'two:3']);
+  calls.length = 0;
+  base('and two')('and id = 1').run();
+  expect(calls).toEqual(['one:1', 'two:1', 'one:2', 'one:3', 'two:3']);
+});
+
 it('evaluates nested coalesce lazily and preserves falsy values and projected aliases', () => {
   const rows: { value: string | number | boolean | null | undefined }[] = [
     { value: null },

@@ -72,7 +72,7 @@ import { createQuery } from 'typed-natural-query';
 
 const parts = [{ id: 1, kind: 'backend', title: 'API' }];
 const query = createQuery({ collection: parts });
-const prepared = query.build('select id, title')('where id = $id');
+const prepared = query.build('select id, title')('where id > 0')('and id = $id');
 const rows = prepared.run({ where: { id: 1 } });
 const same = query('select id, title where id = $id', { where: { id: 1 } });
 const first = query.select('id, title').where('id = $id').first();
@@ -80,7 +80,7 @@ const row = first({ where: { id: 1 } });
 //    ^?
 ```
 
-String refinements append complete stages, using the same grammar as direct calls. The method names supply their keywords, so `.where('id = $id')` takes a condition body. `.build('first where ...')` also supports a prefix result operation. Trailing result words and `and` continuations are not implemented; append another `where` instead.
+String refinements append complete stages, using the same grammar as direct calls. The method names supply their keywords, so `.where('id = $id')` takes a condition body. `.build('first where ...')` also supports a prefix result operation. Trailing result words are not implemented. To extend the immediately preceding filter, use a refinement such as `query.build('where id > 0')('and id = $id')`. Use another where after a projection.
 
 Required options accumulate across stages even after their fields are dropped. Getters are read once per execution, and preparing a branch reads no data. Evaluation is eager across stages, including before result operations; do not use `first` to avoid a failing predicate on a later row.
 

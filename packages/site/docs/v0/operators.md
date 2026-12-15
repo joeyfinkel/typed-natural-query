@@ -14,7 +14,7 @@ Use comparisons in `where` and value expressions in `select`. Both read fields f
 | `=`      | Strict equality without coercion | `kind = 'backend'` |
 | `>`      | Finite numeric comparison        | `price > $minimum` |
 
-Equality distinguishes null from undefined. It does not coerce text into numbers or implement three-valued logic. Numeric comparisons require finite numeric operands. Add another `where` for another condition; `and`, `or`, `is`, inequality, string matching, and array membership are not pipeline operators.
+Equality distinguishes null from undefined. It does not coerce text into numbers or implement three-valued logic. Numeric comparisons require finite numeric operands. Use `and` for another condition in the same filter, or add another `where` stage. Conditions within one filter short-circuit left to right for each row; separate stages finish across the collection in order. An `and` cannot follow a projection. `or`, `is`, inequality, string matching, and array membership are not pipeline operators.
 
 ## Quoting and aliases
 

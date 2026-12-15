@@ -10,6 +10,64 @@ const items = [{ id: 1, kind: 'web' as const, archived: false }];
 const projected = query.select('id, $label as label');
 `;
 
+it('checks and continuations, narrowing and accumulated options at filter boundaries', () => {
+  const text = `import { createQuery, defineQuery } from '../src/index.js';
+interface Part { id: number; kind: 'web' | 'backend' }
+const items: Part[] = [];
+const query = createQuery({ collection: items });
+const base = query.where('id > $minimum');
+const prepared = base('and kind = $kind').select('id, kind');
+const rows: { id: number; kind: 'web' }[] = prepared.run({ where: { minimum: 0, kind: 'web' } });
+const direct: { id: number; kind: 'web' }[] = query("where id > 0 and kind = 'web' select id, kind");
+const fluent: { kind: 'web' }[] = query.where("id > 0 and kind = 'web'").select('kind').run();
+const definition = defineQuery<Part>()().where('id > $id')('and kind = $kind');
+definition.run(items, { where: { id: 0, kind: 'web' } });
+const registry = createQuery({ sources: { part: items } });
+registry("parts where id > 0 and kind = 'web' select id");
+registry.parts.where('id > 0')('and kind = $kind').run({ where: { kind: 'web' } });
+// @ts-expect-error A continuation requires a preceding filter.
+query.build('and id = 1');
+// @ts-expect-error A continuation cannot cross a projection.
+base.select('id')('and id = 1');
+// @ts-expect-error Direct strings enforce the same stage boundary.
+query('where id > 0 select id and id = 1');
+// @ts-expect-error A standalone result operation interrupts a continuation.
+base('first')('and id = 1');
+// @ts-expect-error Both refinements contribute required values.
+prepared.run({ where: { kind: 'web' } });
+// @ts-expect-error The final conjunction must be complete.
+query.where('id > 0 and');
+// @ts-expect-error A numeric requirement cannot share a string parameter.
+query.where('id > $value and kind = $value').run({ where: { value: 'web' } });
+`;
+  const service = createService(text);
+
+  try {
+    expect(service.getSemanticDiagnostics(fixturePath).map((diagnostic) => diagnostic.messageText)).toEqual([]);
+  } finally {
+    service.dispose();
+  }
+});
+
+it('suggests the current vocabulary after and in strings and fluent condition bodies', () => {
+  const prefix = `import { createQuery } from '../src/index.js'; const query = createQuery({ collection: [] as { id: number; kind: 'web' | 'backend' }[] });\n`;
+  const calls = ['query("where id > 0 and " );', 'query.where("id > 0 and " );', 'query.where(\'id > 0\')("and " );'];
+  const expected = ["where id > 0 and kind = 'web'", "id > 0 and kind = 'web'", "and kind = 'web'"];
+  const text = prefix + calls.join('\n');
+  const service = createService(text);
+
+  try {
+    for (const [index, call] of calls.entries()) {
+      const position = text.indexOf(call, prefix.length) + call.lastIndexOf('"');
+      const entries = service.getCompletionsAtPosition(fixturePath, position, {})?.entries.map((entry) => entry.name);
+
+      expect(entries).toContain(expected[index]);
+    }
+  } finally {
+    service.dispose();
+  }
+});
+
 it('infers nested coalesce values and exact dependent projection parameters', () => {
   const text = `import { createQuery } from '../src/index.js';
 const query = createQuery({ collection: [] as { name: string | null; count: number | undefined }[] });

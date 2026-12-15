@@ -5,9 +5,8 @@ export type Value =
   | { readonly kind: 'field'; readonly name: string; readonly position: number }
   | { readonly kind: 'literal'; readonly value: string | number | boolean | null | undefined; readonly position: number }
   | { readonly kind: 'parameter'; readonly name: string; readonly optional: boolean; readonly position: number };
-export type Stage =
+export type Condition =
   | { readonly kind: 'predicate'; readonly name: string; readonly negate: boolean }
-  | { readonly kind: 'select'; readonly fields: readonly { readonly name: string; readonly value: Value }[] }
   | {
       readonly kind: 'where';
       readonly field: string;
@@ -15,9 +14,14 @@ export type Stage =
       readonly value: Extract<Value, { kind: 'literal' | 'parameter' }>;
       readonly position: number;
     };
+export type Stage =
+  | Condition
+  | { readonly kind: 'select'; readonly fields: readonly { readonly name: string; readonly value: Value }[] }
+  | { readonly kind: 'conjunction'; readonly conditions: readonly Condition[] };
 export type Operation = 'all' | 'first' | 'any' | 'none';
 
 export interface ParsedPipeline {
+  readonly continuation?: boolean;
   readonly stages: readonly Stage[];
   readonly fields: ReadonlySet<string> | undefined;
   readonly operation: Operation | undefined;
@@ -186,6 +190,7 @@ export function parsePipeline(
   expression: unknown,
   incoming?: ReadonlySet<string>,
   extras: ReadonlyMap<string, (row: object) => boolean> = new Map(),
+  previous?: Stage,
 ): ParsedPipeline {
   if (typeof expression !== 'string') {
     syntax(expression, 'Expected a pipeline string.');
@@ -193,6 +198,7 @@ export function parsePipeline(
 
   const tokens = tokenize(expression);
   const stages: Stage[] = [];
+  let continuation = false;
   let fields = incoming;
   let index = 0;
   const first = tokens[0];
@@ -208,7 +214,7 @@ export function parsePipeline(
   while (index < tokens.length) {
     const keyword = tokens[index++];
 
-    if (!keyword || keyword.quoted || (keyword.text !== 'select' && keyword.text !== 'where')) {
+    if (!keyword || keyword.quoted || (keyword.text !== 'select' && keyword.text !== 'where' && keyword.text !== 'and')) {
       syntax(expression, 'Expected a select or where stage.', keyword?.position ?? expression.length);
     }
 
@@ -218,7 +224,50 @@ export function parsePipeline(
       index++;
     }
 
-    const stage = parseStage(keyword.text, tokens.slice(start, index), expression, fields, extras);
+    const body = tokens.slice(start, index);
+    let stage: Stage;
+
+    if (keyword.text === 'select') {
+      stage = parseStage('select', body, expression, fields, extras);
+    } else {
+      const conditions: Condition[] = [];
+
+      if (keyword.text === 'and') {
+        const preceding = stages.at(-1) ?? (operation ? undefined : previous);
+
+        if (!preceding || preceding.kind === 'select') {
+          syntax(expression, 'and must continue the immediately preceding where stage.', keyword.position);
+        }
+
+        conditions.push(...(preceding.kind === 'conjunction' ? preceding.conditions : [preceding]));
+
+        if (stages.length > 0) {
+          stages.pop();
+        } else {
+          continuation = true;
+        }
+      }
+
+      let beginning = 0;
+
+      for (let cursor = 0; cursor <= body.length; cursor++) {
+        if (cursor !== body.length && (body[cursor]?.quoted || body[cursor]?.text !== 'and')) {
+          continue;
+        }
+
+        const condition = parseStage('where', body.slice(beginning, cursor), expression, fields, extras);
+
+        if (condition.kind !== 'where' && condition.kind !== 'predicate') {
+          syntax(expression, 'Expected a filter condition.', keyword.position);
+        }
+
+        conditions.push(condition);
+        beginning = cursor + 1;
+      }
+
+      stage = conditions.length === 1 ? conditions[0]! : Object.freeze({ kind: 'conjunction', conditions: Object.freeze(conditions) });
+    }
+
     stages.push(stage);
 
     if (stage.kind === 'select') {
@@ -230,5 +279,5 @@ export function parsePipeline(
     syntax(expression, 'Expected at least one pipeline stage.');
   }
 
-  return Object.freeze({ stages: Object.freeze(stages), fields, operation });
+  return Object.freeze({ stages: Object.freeze(stages), fields, operation, continuation });
 }
