@@ -6,6 +6,8 @@ type Namespace = 'select' | 'where';
 interface Requirement {
   required: boolean;
   numeric: boolean;
+  list: boolean;
+  scalar: boolean;
 }
 
 function invalid(parameter: string, reason: string): never {
@@ -20,9 +22,14 @@ function requirements(stages: readonly Stage[]) {
   const result = { select: new Map<string, Requirement>(), where: new Map<string, Requirement>() };
   let origins = new Map<string, string>();
 
-  const add = (section: Namespace, name: string, required: boolean, numeric = false) => {
+  const add = (section: Namespace, name: string, required: boolean, numeric = false, list = false) => {
     const previous = result[section].get(name);
-    result[section].set(name, { required: required || previous?.required === true, numeric: numeric || previous?.numeric === true });
+    result[section].set(name, {
+      required: required || previous?.required === true,
+      numeric: numeric || previous?.numeric === true,
+      list: list || previous?.list === true,
+      scalar: !list || previous?.scalar === true,
+    });
   };
 
   for (const stage of stages.flatMap<Exclude<Stage, { kind: 'conjunction' }>>((stage) =>
@@ -47,7 +54,7 @@ function requirements(stages: readonly Stage[]) {
       origins = next;
     } else if (stage.kind === 'where') {
       if (stage.value.kind === 'parameter') {
-        add('where', stage.value.name, !stage.value.optional, stage.operator === '>');
+        add('where', stage.value.name, !stage.value.optional, stage.operator === '>', stage.operator === 'in');
       }
 
       const origin = origins.get(stage.field);
@@ -135,9 +142,39 @@ function parameters(stages: readonly Stage[], args: unknown[]) {
         invalid(`${section}.${name}`, 'Required parameter is missing.');
       }
 
-      const value = Object.hasOwn(values, name) ? Reflect.get(values, name) : undefined;
+      let value = Object.hasOwn(values, name) ? Reflect.get(values, name) : undefined;
 
-      if (value !== null && value !== undefined && !['string', 'number', 'boolean'].includes(typeof value)) {
+      if (requirement.list) {
+        if (!(value === undefined && !requirement.required)) {
+          if (requirement.scalar) {
+            invalid(`${section}.${name}`, 'A parameter cannot be both a scalar and a membership list.');
+          }
+
+          if (!Array.isArray(value)) {
+            invalid(`${section}.${name}`, 'Expected a dense array of scalar values.');
+          }
+
+          const snapshot: unknown[] = [];
+
+          for (let index = 0; index < value.length; index++) {
+            if (!Object.hasOwn(value, index)) {
+              invalid(`${section}.${name}`, 'Membership lists must be dense.');
+            }
+
+            const item: unknown = value[index];
+
+            if (item !== null && item !== undefined && !['string', 'number', 'boolean'].includes(typeof item)) {
+              invalid(`${section}.${name}`, 'Membership lists must contain scalar values.');
+            }
+
+            snapshot.push(item);
+          }
+
+          value = Object.freeze(snapshot);
+        }
+      }
+
+      if (!requirement.list && value !== null && value !== undefined && !['string', 'number', 'boolean'].includes(typeof value)) {
         invalid(`${section}.${name}`, 'Expected a scalar value.');
       }
 
@@ -181,6 +218,10 @@ function matches(
     }
 
     const left: unknown = Reflect.get(row, condition.field);
+
+    if (condition.operator === 'in') {
+      return Array.isArray(right) && right.some((value: unknown) => value === left);
+    }
 
     if (condition.operator === '=') {
       return left === right;

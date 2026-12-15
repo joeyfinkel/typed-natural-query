@@ -42,7 +42,7 @@ rows;
 
 The same name in different namespaces is independent. Within one namespace, repeated names share one value across stages. Only referenced namespaces and keys are accepted. Required parameters make their namespace required; parameter-free execution accepts no options object. Projection parameters are always required, including inside fallbacks and on empty input.
 
-Changing values belong in options, not interpolated query text. Equality parameters must be compatible scalar values: string, number, boolean, null, or undefined. Numeric comparisons require finite numbers. Missing required values, extra keys, and incompatible types fail checking; runtime validation also checks option structure and scalar values.
+Changing values belong in options, not interpolated query text. Equality parameters must be compatible scalar values: string, number, boolean, null, or undefined. Membership parameters use arrays of compatible scalar elements; see [membership syntax](./operators.md#match-one-of-several-values). Numeric comparisons require finite numbers. Missing required values, extra keys, and incompatible types fail checking; runtime validation also checks option structure and scalar values.
 
 ## Skip an optional filter
 

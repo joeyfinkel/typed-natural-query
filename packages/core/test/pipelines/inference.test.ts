@@ -10,6 +10,72 @@ const items = [{ id: 1, kind: 'web' as const, archived: false }];
 const projected = query.select('id, $label as label');
 `;
 
+it('suggests collection stages and membership on the public collection binding', () => {
+  const prefix = `import { createQuery } from '../src/index.js';
+const items: { id: number; kind: 'web' | 'backend' }[] = [];
+const query = createQuery({ collection: items });\n`;
+  const calls = ["query('');", "query('where kind ');", "query('where kind in ');"];
+  const text = prefix + calls.join('\n');
+  const service = createService(text);
+
+  try {
+    const entries = calls.map((call) =>
+      service
+        .getCompletionsAtPosition(fixturePath, text.indexOf(call, prefix.length) + call.length - 3, {})
+        ?.entries.map((entry) => entry.name),
+    );
+
+    expect(entries[0]).toContain('where');
+    expect(entries[0]).toContain('select');
+    expect(entries[0]).not.toContain('users');
+    expect(entries[1]).toContain('where kind in $');
+    expect(entries[2]).toContain('where kind in $');
+  } finally {
+    service.dispose();
+  }
+});
+
+it('checks membership lists and narrows supplied elements through projections and unions', () => {
+  const text = `import { createQuery } from '../src/index.js';
+type Item = { kind: 'web'; value: string } | { kind: 'backend'; value: number };
+const query = createQuery({ collection: [] as Item[] });
+const selected: { kind: 'web'; value: string }[] = query('where kind in $kinds', { where: { kinds: ['web'] } });
+const projected: { category: 'backend'; value: number }[] = query.select('kind as category, value').where('category in $kinds').run({ where: { kinds: ['backend'] } });
+const empty: never[] = query('where kind in $kinds', { where: { kinds: [] } });
+const optional = query.where('kind in $kinds?');
+const supplied: { kind: 'web'; value: string }[] = optional.run({ where: { kinds: ['web'] } });
+const skipped: Item[] = optional.run();
+// @ts-expect-error An omitted optional list cannot narrow.
+const unsafe: { kind: 'web'; value: string }[] = optional.run();
+// @ts-expect-error Elements must belong to the field vocabulary.
+query('where kind in $kinds', { where: { kinds: ['other'] } });
+// @ts-expect-error Membership requires an array rather than a scalar.
+query('where kind in $kinds', { where: { kinds: 'web' } });
+// @ts-expect-error Membership requires a named parameter rather than a scalar literal.
+query("where kind in 'web'");
+// @ts-expect-error A shared parameter cannot be both a list and a scalar.
+query('where kind in $value and kind = $value', { where: { value: ['web'] } });
+const dependent = query.select('$label as label').where('label in $labels');
+dependent.run({ select: { label: 'app' }, where: { labels: ['app'] } });
+// @ts-expect-error Lists resolve the supplied projection value too.
+dependent.run({ select: { label: 'app' }, where: { labels: ['wrong'] } });
+const kinds: readonly ('web' | 'backend')[] = ['web'];
+const widened: Item[] = query('where kind in $kinds', { where: { kinds } });
+const arrays = createQuery({ collection: [{ tags: ['web'], date: new Date() }] });
+// @ts-expect-error Membership tests scalar fields rather than array containment.
+arrays('where tags in $tags', { where: { tags: [] } });
+// @ts-expect-error Object-valued fields are not scalar membership operands.
+arrays('where date in $dates', { where: { dates: [] } });
+`;
+  const service = createService(text);
+
+  try {
+    expect(service.getSemanticDiagnostics(fixturePath).map((diagnostic) => diagnostic.messageText)).toEqual([]);
+  } finally {
+    service.dispose();
+  }
+});
+
 it('checks and continuations, narrowing and accumulated options at filter boundaries', () => {
   const text = `import { createQuery, defineQuery } from '../src/index.js';
 interface Part { id: number; kind: 'web' | 'backend' }
@@ -62,6 +128,7 @@ it('suggests the current vocabulary after and in strings and fluent condition bo
       const entries = service.getCompletionsAtPosition(fixturePath, position, {})?.entries.map((entry) => entry.name);
 
       expect(entries).toContain(expected[index]);
+      expect(entries).toContain(expected[index]!.replace("kind = 'web'", 'kind in $'));
     }
   } finally {
     service.dispose();

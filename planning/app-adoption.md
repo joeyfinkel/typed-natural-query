@@ -86,9 +86,9 @@ Acceptance:
 - Running the same expression twice parses it once, with a test that counts parses.
 - Errors stay the same, including the expression shown in syntax errors.
 
-### Optional: membership against a list
+### Implemented follow-up: membership against a list
 
-`kind is one of $kinds`, with `$kinds` typed as an array of the field's values. Common cases include statuses, roles and tags. In Studio it would replace the `app` extra with a plain query. This can follow the four changes above.
+`where kind in $kinds` is implemented in the default pipeline grammar, with values under `{ where: { kinds } }`. Lists accept compatible scalar elements, including readonly arrays. Supplied elements narrow the output; empty lists match nothing, and optional `$kinds?` filters skip only when omitted or undefined. This can replace an app predicate that checks a fixed collection of kinds. It is separate from membership within an array-valued row field.
 
 ### Not planned: sorting
 

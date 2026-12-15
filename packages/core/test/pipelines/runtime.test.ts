@@ -27,6 +27,54 @@ const items: Part[] = [
 const definition = defineQuery<Part>()();
 const expression = 'select id, kind, archived as hidden where hidden = $hidden select id, kind';
 
+it('filters scalar fields against typed membership lists across query forms', () => {
+  const query = createQuery({ collection: items });
+  const options = { where: { kinds: ['web'] as const } };
+
+  expect(query('where kind in $kinds select id', options)).toEqual([{ id: 1 }, { id: 3 }]);
+  expect(query.where('kind in $kinds').select('id').run(options)).toEqual([{ id: 1 }, { id: 3 }]);
+  expect(query('where kind in $kinds', { where: { kinds: [] } })).toEqual([]);
+  expect(query('select kind as category where category in $kinds', options)).toEqual([{ category: 'web' }, { category: 'web' }]);
+  expect(query.where('id > 1')('and kind in $kinds').run(options)).toEqual([items[2]]);
+  expect(query.where('kind in $kinds?').run()).toEqual(items);
+  expect(query.where('kind in $value? and kind = $value?').run()).toEqual(items);
+  expect(query.where('kind in $kinds?').run({ where: { kinds: undefined } })).toEqual(items);
+  expect(definition.where('kind in $kinds').run(items, options)).toEqual([items[0], items[2]]);
+  const registry = createQuery({ sources: { part: items } });
+
+  expect(registry('parts where kind in $kinds', options)).toEqual([items[0], items[2]]);
+  expect(registry.parts('first part where kind in $kinds', options)).toBe(items[0]);
+  const nullish = createQuery({ collection: [{ value: null }, { value: undefined }, { value: 0 }, { value: '0' }] });
+
+  expect(nullish('where value in $values', { where: { values: [null, undefined, 0] } })).toEqual([
+    { value: null },
+    { value: undefined },
+    { value: 0 },
+  ]);
+
+  for (const values of [null, 'web', [new Date()], new Array(1)]) {
+    expect(() => Reflect.apply(query, undefined, ['where kind in $kinds', { where: { kinds: values } }])).toThrow(QueryParameterError);
+  }
+
+  expect(() => Reflect.apply(query, undefined, ["where kind in 'web'"])).toThrow(QuerySyntaxError);
+  expect(() => Reflect.apply(query, undefined, ['where kind in $value and kind = $value', { where: { value: ['web'] } }])).toThrow(
+    QueryParameterError,
+  );
+});
+
+it('snapshots membership arrays before reading a changing source', () => {
+  const kinds: ('web' | 'backend')[] = ['web'];
+  const query = createQuery({
+    collection: () => {
+      kinds[0] = 'backend';
+
+      return items;
+    },
+  });
+
+  expect(query('where kind in $kinds', { where: { kinds } })).toEqual([items[0], items[2]]);
+});
+
 it('continues only the preceding filter with immutable conjunctions', () => {
   const query = createQuery({ collection: items, extras: { open: (part) => !part.archived } });
   const base = query.build('where open');

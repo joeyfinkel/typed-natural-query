@@ -7,3 +7,5 @@ Make ordered pipelines the default for collection queries, reusable definitions,
 Normalize `createQuery` to one configuration argument: `{ collection, extras?, grammar? }` for a bound collection or `{ sources, grammar? }` for a registry. Move direct arrays/getters into `collection`, wrap registry definitions in `sources`, and move second-argument options into the configuration. This replaces positional source/options calls and explicit source/predicate type arguments; inference comes from the supplied configuration.
 
 Export documented configuration aliases and validate definitions at the argument boundary while preserving contextual predicate inference. Missing required execution values report an argument error rather than treating a valid source-aware expression as never.
+
+Add typed field membership with `in $values`, readonly scalar lists, optional filter skipping, and narrowing to supplied element types. Membership arrays are validated and snapshotted before source evaluation.

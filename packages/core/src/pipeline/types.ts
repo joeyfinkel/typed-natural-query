@@ -31,7 +31,9 @@ type Resolve<Value, Values> =
       : never
     : Value extends Coalesced<infer Arguments>
       ? Fallback<Arguments, Values>
-      : Value;
+      : Value extends readonly unknown[]
+        ? { [Key in keyof Value]: Resolve<Value[Key], Values> }
+        : Value;
 type Output<Row, Values> = {
   -readonly [Key in keyof Row]: Resolve<Row[Key], Values>;
 };
@@ -45,6 +47,9 @@ type Spelling<Key extends string> = Key extends unknown
 type NumericValue<Value> = Resolve<Value, Record<string, number>> extends number ? true : false;
 type NumericField<Row> = {
   [Key in Field<Row>]: NumericValue<Row[Key]> extends true ? Key : never;
+}[Field<Row>];
+type MembershipField<Row> = {
+  [Key in Field<Row>]: [Extract<Resolve<Row[Key], Record<string, Scalar>>, Scalar>] extends [never] ? never : Key;
 }[Field<Row>];
 
 type Literal<Text extends string> = Text extends `'${infer Value}'`
@@ -103,13 +108,19 @@ type ValidCondition<Row, Text extends string> =
           : Identifier<Key> extends keyof Row
             ? Operand<Row, Identifier<Key>, Value, Operator> extends false
               ? false
-              : Operator extends '='
-                ? true
-                : Operator extends '>'
-                  ? NumericValue<Row[Identifier<Key>]> extends true
-                    ? true
+              : Operator extends 'in'
+                ? [ParameterName<Value>] extends [never]
+                  ? false
+                  : [Extract<Resolve<Row[Identifier<Key>], Record<string, Scalar>>, Scalar>] extends [never]
+                    ? false
+                    : true
+                : Operator extends '='
+                  ? true
+                  : Operator extends '>'
+                    ? NumericValue<Row[Identifier<Key>]> extends true
+                      ? true
+                      : false
                     : false
-                  : false
             : false
         : false
     : false;
@@ -146,7 +157,14 @@ type HintTokens<Text extends string> = [Lex<Text>] extends [never]
 type CheckedCondition<S extends State<unknown>, Text extends string> =
   ValidConditionText<S, Text> extends true
     ? Text
-    : Exclude<S['extras'] | `not ${S['extras']}` | EqualityHints<S['row']> | `${Spelling<NumericField<S['row']>>} > $`, Text>;
+    : Exclude<
+        | S['extras']
+        | `not ${S['extras']}`
+        | EqualityHints<S['row']>
+        | `${Spelling<MembershipField<S['row']>>} in $`
+        | `${Spelling<NumericField<S['row']>>} > $`,
+        Text
+      >;
 type Atom<Row, Text extends string> = Text extends `$${string}`
   ? Text extends `${string}?`
     ? never
@@ -366,16 +384,19 @@ type Constraints<Row, Text extends string> =
           : object
         : object
       : object;
+type FilterValue<Value, Operator> = Operator extends '>'
+  ? number
+  : Operator extends 'in'
+    ? readonly (Value & (Scalar | Parameter<string> | Coalesced<unknown[]>))[]
+    : Value & (Scalar | Parameter<string> | Coalesced<unknown[]>);
 type Filter<Row, Text extends string> =
   Lex<Text> extends [infer Key extends string, infer Operator, infer Name extends string]
     ? Identifier<Key> extends keyof Row
       ? Name extends `${string}?`
         ? {
-            [ParameterKey in ParameterName<Name>]?:
-              | (Operator extends '>' ? number : Row[Identifier<Key>] & (Scalar | Parameter<string> | Coalesced<unknown[]>))
-              | undefined;
+            [ParameterKey in ParameterName<Name>]?: FilterValue<Row[Identifier<Key>], Operator> | undefined;
           }
-        : Record<ParameterName<Name>, Operator extends '>' ? number : Row[Identifier<Key>] & (Scalar | Parameter<string>)>
+        : Record<ParameterName<Name>, FilterValue<Row[Identifier<Key>], Operator>>
       : object
     : object;
 type State<
@@ -607,7 +628,7 @@ type Arguments<S extends State<unknown>, Bound extends boolean, Source, Values, 
       : [options: CheckedOptions<Given, S, Values>],
 ];
 type ParameterEquality<Row, Text extends string, Given> =
-  Lex<Text> extends [infer Key extends string, '=', infer Right extends string]
+  Lex<Text> extends [infer Key extends string, infer Operator extends '=' | 'in', infer Right extends string]
     ? ParameterName<Right> extends infer Name extends string
       ? [Name] extends [never]
         ? NarrowWhere<Row, Text>
@@ -618,12 +639,14 @@ type ParameterEquality<Row, Text extends string, Given> =
               : Right extends `${string}?`
                 ? undefined extends Where[Name]
                   ? Row
-                  : NarrowEquality<Row, Identifier<Key>, Where[Name]>
-                : NarrowEquality<Row, Identifier<Key>, Where[Name]>
+                  : NarrowEquality<Row, Identifier<Key>, MembershipValue<Where[Name], Operator>>
+                : NarrowEquality<Row, Identifier<Key>, MembershipValue<Where[Name], Operator>>
             : Row
           : Row
       : Row
     : Row;
+
+type MembershipValue<Value, Operator> = Operator extends 'in' ? (Value extends readonly (infer Item)[] ? Item : never) : Value;
 
 /** Replay type transformations with execution values, preserving stage order and projected aliases. */
 type ExecutionRow<Row, Steps extends unknown[], Values, Given> = Steps extends [infer Step, ...infer Rest]

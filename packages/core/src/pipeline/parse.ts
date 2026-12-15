@@ -10,7 +10,7 @@ export type Condition =
   | {
       readonly kind: 'where';
       readonly field: string;
-      readonly operator: '=' | '>';
+      readonly operator: '=' | '>' | 'in';
       readonly value: Extract<Value, { kind: 'literal' | 'parameter' }>;
       readonly position: number;
     };
@@ -149,8 +149,16 @@ function parseStage(
     const operator = tokens[1]?.text;
     const right = value(tokens[2], expression);
 
-    if (tokens.length !== 3 || (operator !== '=' && operator !== '>') || (right.kind !== 'literal' && right.kind !== 'parameter')) {
-      syntax(expression, 'Expected a field, = or >, and a parameter or scalar literal.', tokens[1]?.position ?? expression.length);
+    if (
+      tokens.length !== 3 ||
+      (operator !== '=' && operator !== '>' && operator !== 'in') ||
+      (right.kind !== 'literal' && right.kind !== 'parameter')
+    ) {
+      syntax(expression, 'Expected a field, =, >, or in, and a compatible operand.', tokens[1]?.position ?? expression.length);
+    }
+
+    if (operator === 'in' && right.kind !== 'parameter') {
+      syntax(expression, 'Membership requires a named list parameter.', right.position);
     }
 
     if (operator === '>' && right.kind === 'literal' && typeof right.value !== 'number') {
