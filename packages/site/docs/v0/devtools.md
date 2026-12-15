@@ -44,7 +44,7 @@ It can also be mounted as a sibling with `<QueryDevtools />`. Wrapping children 
 
 ## Capture before mounting
 
-Importing the inspector opts the browser into capture in development. To observe queries that run before this module is imported, enable capture in your browser bootstrap first:
+Importing the inspector opts the browser into capture in development. The first call to `enableQueryDevtools` configures the shared store; later calls reuse those settings. To customize capture or observe queries before mounting, configure it in your browser bootstrap, then dynamically import the inspector:
 
 ```ts twoslash
 import { enableQueryDevtools } from 'typed-natural-query/devtools';
@@ -54,7 +54,10 @@ const inspection = enableQueryDevtools({
   maxExecutions: 200,
   captureValues: true,
 });
+const { QueryDevtools } = await import('typed-natural-query-devtools');
 ```
+
+Mount the returned `QueryDevtools` component with your application. A static inspector import runs before the bootstrap body and can create the store with default settings, even when the import appears below your configuration call. Keep inspector imports dynamic throughout this bootstrap path when supplying custom settings.
 
 The first call configures the shared store; later calls reuse it across compatible package copies and hot reload. Only observations made after enablement are available. Opening or remounting the inspector reads the retained history rather than re-running queries or collection getters.
 

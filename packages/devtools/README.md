@@ -34,7 +34,7 @@ function App() {
 
 `YourApplication` represents your existing application component. The inspector can also be mounted as a sibling with `<QueryDevtools />`; its scope is the browser runtime, rather than only its React descendants. No list of queries is required.
 
-Importing this inspector enables the shared browser store in development, before the React tree mounts. To capture executions that happen before this module is imported, enable discovery in your browser bootstrap first:
+Importing this inspector enables the shared browser store in development, before the React tree mounts. To customize capture or observe earlier executions, configure discovery in your browser bootstrap and then dynamically import the inspector:
 
 ```ts
 import { enableQueryDevtools } from 'typed-natural-query/devtools';
@@ -44,7 +44,10 @@ const store = enableQueryDevtools({
   maxExecutions: 200,
   captureValues: true,
 });
+const { QueryDevtools } = await import('typed-natural-query-devtools');
 ```
+
+Mount the returned component with your application. Static inspector imports execute before the bootstrap body and can initialize the store with defaults; use dynamic imports throughout this bootstrap path so custom settings take effect first.
 
 The first call configures the shared store. Later calls reuse it, including across compatible package copies and hot reload. In production, import the inspector conditionally or guard its usage with your bundler's development flag. Automatic capture is disabled in production; importing this package alone is not a guarantee that its UI code disappears from a production bundle.
 

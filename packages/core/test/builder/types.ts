@@ -40,6 +40,10 @@ web('and id is $value')('and kind is $value');
 web('all');
 // @ts-expect-error A refinement must add conditions.
 web('');
+// @ts-expect-error Whitespace alone does not add a condition to an unfiltered query.
+definition.build('first')(' \t\r\n');
+// @ts-expect-error Whitespace alone does not add a condition to a filtered query.
+web(' ');
 // @ts-expect-error Existing conditions continue with and, not a second where.
 web('where id is 1');
 

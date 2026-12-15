@@ -25,7 +25,7 @@ type ExtensionSuggestions<Definition, Base extends string, Input extends string>
 
 /** Checks the complete accumulated query so earlier parameters and conditions remain authoritative. */
 export type CheckedExtension<Definition, Base extends string, Input extends string> =
-  | ([Input] extends ['']
+  | ([TrimStart<Input>] extends ['']
       ? never
       : `${RefinementPrefix<Base>} ${Input}` extends CheckedBoundQuery<Definition, `${RefinementPrefix<Base>} ${Input}`>
         ? Input

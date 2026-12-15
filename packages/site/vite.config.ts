@@ -12,15 +12,18 @@ const config = {
   plugins: [cloudflare({ viteEnvironment: { name: 'ssr' } }), tanstackStart(), react(), tailwindcss()],
   run: {
     tasks: {
+      'site-docs': {
+        command: 'pnpm docs:generate',
+        dependsOn: [{ task: 'build', from: ['dependencies', 'devDependencies'] }],
+      },
       'site-typecheck': {
-        command: 'pnpm docs:generate && pnpm cf-typegen && vite build --mode typecheck && tsc --noEmit',
-        dependsOn: [{ task: 'build', from: ['dependencies'] }],
+        command: 'pnpm cf-typegen && vite build --mode typecheck && tsc --noEmit',
+        dependsOn: ['site-docs'],
       },
       'site-test': { command: 'node --test test/*.test.ts', dependsOn: [{ task: 'build', from: ['dependencies'] }] },
       'site-build': {
-        command:
-          'pnpm docs:generate && pnpm cf-typegen && pnpm docs:check && vite build && tsc --noEmit && node scripts/check-rendered.mjs',
-        dependsOn: [{ task: 'build', from: ['dependencies'] }],
+        command: 'pnpm cf-typegen && pnpm docs:check && vite build && tsc --noEmit && node scripts/check-rendered.mjs',
+        dependsOn: ['site-docs'],
       },
     },
   },
