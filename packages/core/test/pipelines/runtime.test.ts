@@ -1,0 +1,330 @@
+import { expect, expectTypeOf, it } from 'vite-plus/test';
+
+import { z } from 'zod';
+
+import {
+  createQuery,
+  defineQuery,
+  QueryEvaluationError,
+  QueryParameterError,
+  QueryRegistrationError,
+  QuerySyntaxError,
+} from '../../src/index.js';
+
+import { createQueryDevtools } from '../../src/devtools/index.js';
+
+interface Part {
+  id: number;
+  kind: 'web' | 'backend';
+  archived: boolean;
+}
+
+const items: Part[] = [
+  { id: 1, kind: 'web', archived: false },
+  { id: 2, kind: 'backend', archived: true },
+  { id: 3, kind: 'web', archived: false },
+];
+const definition = defineQuery<Part>()();
+const expression = 'select id, kind, archived as hidden where hidden = $hidden select id, kind';
+
+it('shares source predicates across bindings and definitions and rejects them after projection', () => {
+  let calls = 0;
+  const extras = {
+    open: (part: Part) => {
+      calls++;
+
+      return !part.archived;
+    },
+  };
+  const query = createQuery({ collection: items, extras });
+  const reusable = defineQuery<Part>()({ extras });
+  const schema = defineQuery({ input: z.object({ id: z.number(), kind: z.enum(['web', 'backend']), archived: z.boolean() }), extras });
+
+  expect(calls).toBe(0);
+  expect(query('where open select id')).toEqual([{ id: 1 }, { id: 3 }]);
+  expect(calls).toBe(items.length);
+  expect(reusable.where('open').select('id').on(items).run()).toEqual([{ id: 1 }, { id: 3 }]);
+  expect(schema.where('not open').select('id').on(items).run()).toEqual([{ id: 2 }]);
+  expect(() => Reflect.apply(query, undefined, ['select id where open'])).toThrow(QuerySyntaxError);
+  const failing = createQuery({
+    collection: items,
+    extras: {
+      broken: () => {
+        throw new Error('predicate failure');
+      },
+    },
+  });
+
+  expect(() => failing('where broken select id')).toThrow(QueryEvaluationError);
+});
+
+it('shares ordered stages across direct, schema, reusable, registry and callable/fluent forms', () => {
+  const expected = [
+    { id: 1, kind: 'web' },
+    { id: 3, kind: 'web' },
+  ];
+  const options = { where: { hidden: false } };
+  const bound = createQuery({ collection: items });
+  const configured = createQuery({ collection: items });
+  const schema = defineQuery({
+    input: z.object({
+      id: z.number(),
+      kind: z.enum(['web', 'backend']),
+      archived: z.boolean(),
+    }),
+  });
+  const registry = createQuery({ sources: { part: items } });
+  const custom = createQuery({ sources: { part: { collection: items, plural: 'components' } } });
+  const prepared = definition.build('select id, kind, archived as hidden')('where hidden = $hidden')('select id, kind');
+  const fluent = definition.select('id, kind, archived as hidden').where('hidden = $hidden').select('id, kind');
+
+  expect(bound(expression, options)).toEqual(expected);
+  expect(configured(expression, options)).toEqual(expected);
+  expect(schema.on(items)(expression, options)).toEqual(expected);
+  expect(definition.on(items)(expression, options)).toEqual(expected);
+  expect(registry.parts(expression, options)).toEqual(expected);
+  expect(registry(`parts ${expression}`, options)).toEqual(expected);
+  expect(custom(`components ${expression}`, options)).toEqual(expected);
+  expect(prepared(items, options)).toEqual(expected);
+  expect(fluent.run(() => items, options)).toEqual(expected);
+  expect(bound.build(expression)(options)).toEqual(expected);
+  expect(bound.select('id, kind, archived as hidden').where('hidden = $hidden').select('id, kind').run(options)).toEqual(expected);
+  expect(definition.build(expression)([], options)).toEqual([]);
+});
+
+it('uses one configuration shape for named queries and bound fluent selection', () => {
+  const users = [
+    { id: 1, name: 'John Doe' },
+    { id: 2, name: 'Jane Doe' },
+  ];
+  const queries = createQuery({ sources: { user: users } });
+
+  expect(queries('users where name = $name', { where: { name: 'John Doe' } })).toEqual([users[0]]);
+  expect(queries.users.select('id, name').run()).toEqual(users);
+  expect(queries.users('select name')).toEqual([{ name: 'John Doe' }, { name: 'Jane Doe' }]);
+});
+
+it('retains immutable branches, original row subtypes and independent parameter namespaces', () => {
+  const base = definition.select('id, $label as label');
+  const filtered = base.where('label = $expected');
+  const numeric = base.where('label > $minimum');
+  const named = filtered.run(items, {
+    select: { label: 'app' },
+    where: { expected: 'app' },
+  });
+
+  expectTypeOf(named).toEqualTypeOf<{ id: number; label: 'app' }[]>();
+  expect(named).toEqual(items.map(({ id }) => ({ id, label: 'app' })));
+  expect(numeric.run(items, { select: { label: 3 }, where: { minimum: 2 } })).toHaveLength(3);
+  expect(base.run(items, { select: { label: 'still independent' } })).toHaveLength(3);
+  expect(
+    definition
+      .select('id, $id as label')
+      .where('id = $id')
+      .run(items, { select: { id: 'text' }, where: { id: 1 } }),
+  ).toEqual([{ id: 1, label: 'text' }]);
+  const extended = items.map((item) => ({ ...item, extra: true }));
+  const rows = definition.where('id > $minimum').run(extended, { where: { minimum: 1 } });
+
+  expectTypeOf(rows).toEqualTypeOf<typeof extended>();
+  expectTypeOf(
+    definition
+      .on(extended)
+      .where('id > $minimum')
+      .run({ where: { minimum: 1 } }),
+  ).toEqualTypeOf<typeof extended>();
+  expect(rows[0]).toBe(extended[1]);
+  expect(rows).not.toBe(extended);
+  expect(items).toEqual([
+    { id: 1, kind: 'web', archived: false },
+    { id: 2, kind: 'backend', archived: true },
+    { id: 3, kind: 'web', archived: false },
+  ]);
+});
+
+it('evaluates scalar literals without interpreting markers, commas or keywords inside text', () => {
+  const query = createQuery({ collection: items });
+  const rows = query(
+    "select id, archived as hidden where hidden = false select id, 'where, select $notAParameter' as title, null as empty, 0 as zero",
+  );
+
+  expectTypeOf(rows).toEqualTypeOf<
+    {
+      id: number;
+      title: 'where, select $notAParameter';
+      empty: null;
+      zero: 0;
+    }[]
+  >();
+  expect(rows).toEqual(
+    [1, 3].map((id) => ({
+      id,
+      title: 'where, select $notAParameter',
+      empty: null,
+      zero: 0,
+    })),
+  );
+  expect(query.where('id > 1').select('id').run()).toEqual([{ id: 2 }, { id: 3 }]);
+  expect(query("where kind = 'web' select id")).toEqual([{ id: 1 }, { id: 3 }]);
+  const nullable = createQuery({ collection: [{ value: null }, { value: undefined }] });
+
+  expect(nullable('where value = undefined')).toEqual([{ value: undefined }]);
+  expect(nullable('where value = null')).toEqual([{ value: null }]);
+  const object = { parameter: 'ordinary object' };
+  const objectRows = createQuery({ collection: [{ object }] })('select object');
+
+  expectTypeOf(objectRows).toEqualTypeOf<{ object: { parameter: string } }[]>();
+  expect(objectRows[0]?.object).toBe(object);
+});
+
+it('validates exact accumulated options before reading the source', () => {
+  let reads = 0;
+  const query = createQuery({
+    collection: () => {
+      reads++;
+
+      return items;
+    },
+  });
+
+  const prepared = query.select('id, $label as label').where('label > $minimum').select('id');
+  expect(() => Reflect.apply(prepared.run, undefined, [{ select: { label: 'wrong' }, where: { minimum: 0 } }])).toThrow(
+    QueryParameterError,
+  );
+  expect(() => Reflect.apply(prepared.run, undefined, [{ where: { minimum: 0 } }])).toThrow(QueryParameterError);
+  expect(() => Reflect.apply(prepared.run, undefined, [{ select: { label: 3 }, where: { minimum: 0, extra: 1 } }])).toThrow(
+    QueryParameterError,
+  );
+  expect(reads).toBe(0);
+  expect(prepared.run({ select: { label: 3 }, where: { minimum: 0 } })).toEqual([{ id: 1 }, { id: 2 }, { id: 3 }]);
+  expect(reads).toBe(1);
+  expect(query.where('id = $id?').run()).toHaveLength(3);
+  expect(query.where('id = $id?').run({ where: { id: undefined } })).toHaveLength(3);
+  const nullable = createQuery({ collection: [{ value: null }, { value: undefined }, { value: 0 }] });
+
+  expect(nullable('where value = $value?', { where: { value: null } })).toEqual([{ value: null }]);
+  expect(() => Reflect.apply(query, undefined, ['select id', {}])).toThrow(QueryParameterError);
+  expect(() => Reflect.apply(query, undefined, ['where id = $id', Object.create({ where: { id: 1 } })])).toThrow(QueryParameterError);
+});
+
+it('uses eager stage order, reads getters once, and executes terminal objects without refinement', () => {
+  const events: string[] = [];
+  const rows = [1, 2].map((id) => ({
+    get id() {
+      events.push(`id:${id}`);
+
+      return id;
+    },
+  }));
+  let reads = 0;
+  const query = createQuery({
+    collection: () => {
+      reads++;
+
+      return rows;
+    },
+  });
+  const first = query.select('id as value').where('value > $minimum').first();
+
+  expect(reads).toBe(0);
+  expect(first({ where: { minimum: 0 } })).toEqual({ value: 1 });
+  expect(events).toEqual(['id:1', 'id:2']);
+  expect(reads).toBe(1);
+  expect(query.any().run()).toBe(true);
+  expect(query.none()()).toBe(false);
+  expect(createQuery({ collection: [] }).first()()).toBeUndefined();
+  expect(Object.hasOwn(first, 'select')).toBe(false);
+  expect(Object.hasOwn(first, 'build')).toBe(false);
+  const throwing = createQuery({
+    collection: [
+      {
+        get id(): number {
+          throw new Error('row error');
+        },
+      },
+    ],
+  });
+
+  expect(() => throwing.select('id').first()()).toThrow(QueryEvaluationError);
+});
+
+it('constructs own data properties safely and checks quoted and removed fields', () => {
+  const query = createQuery({ collection: [{ where: 1, 'odd, field': 'ok', 'a"b': 2 }] });
+  const rows = query('select "where" as "__proto__", "odd, field" as "group by", "a\\"b" as escaped');
+
+  expect(Object.getPrototypeOf(rows[0])).toBe(Object.prototype);
+  expect(Object.hasOwn(rows[0] ?? {}, '__proto__')).toBe(true);
+  expect(Reflect.get(rows[0] ?? {}, '__proto__')).toBe(1);
+  expect(rows[0]?.['group by']).toBe('ok');
+  expect(rows[0]?.escaped).toBe(2);
+
+  for (const text of [
+    'select id, kind as id',
+    'select id where kind = $kind',
+    'select $label? as label',
+    'select "id',
+    'select id,',
+    'select unsupported(id) as value',
+  ]) {
+    expect(() => Reflect.apply(createQuery({ collection: items }), undefined, [text])).toThrow(QuerySyntaxError);
+  }
+
+  try {
+    Reflect.apply(createQuery({ collection: items }), undefined, ['select id where kind = $kind']);
+  } catch (error) {
+    expect(error).toBeInstanceOf(QuerySyntaxError);
+    expect(Reflect.get(error as object, 'context')).toMatchObject({
+      position: 16,
+    });
+  }
+});
+
+it('records one execution per whole pipeline', () => {
+  const store = createQueryDevtools({ enabled: true });
+  const query = store.run(() => createQuery({ collection: items }));
+
+  query(expression, { where: { hidden: false } });
+  expect(store.getSnapshot().executions).toHaveLength(1);
+  expect(store.getSnapshot().executions[0]?.expression).toBe(expression);
+  expect(store.getSnapshot().executions[0]?.pipeline?.map((stage) => JSON.parse(stage).kind)).toEqual(['select', 'where', 'select']);
+  expect(() => Reflect.apply(createQuery, undefined, [items, { grammar: 'pipeline', extras: {} }])).toThrow(QueryRegistrationError);
+  store.dispose();
+});
+
+const users = [
+  { id: 1, name: 'John Doe' },
+  { id: 2, name: 'Jane Doe' },
+];
+const query = createQuery({ sources: { user: users } });
+
+it('uses the same source-aware grammar and execution options at the root and accessor', () => {
+  const expression = 'first user where id > $id';
+  const options = { where: { id: 1 } };
+  const root = query(expression, options);
+  const bound = query.users(expression, options);
+
+  expectTypeOf(root).toEqualTypeOf<{ id: number; name: string } | undefined>();
+  expectTypeOf(bound).toEqualTypeOf<typeof root>();
+  expect(root).toBe(users[1]);
+  expect(bound).toBe(root);
+  expect(query.users('first where id > $id', options)).toBe(root);
+  expect(query.users.build(expression).run(options)).toBe(root);
+  expect(query('any users where id > 1')).toBe(true);
+  expect(query.users('any users where id > 1')).toBe(true);
+  expect(query('none users where id > 2')).toBe(true);
+  expect(query.users('none users where id > 2')).toBe(true);
+  expect(query('users select id')).toEqual(query.users('users select id'));
+
+  for (const text of ['first wrong where id > $id', 'first users where id > $id', 'users where name > $id']) {
+    const ErrorType = text.includes('name >') ? QueryEvaluationError : QuerySyntaxError;
+
+    expect(() => Reflect.apply(query, undefined, [text, options])).toThrow(ErrorType);
+    expect(() => Reflect.apply(query.users, undefined, [text, options])).toThrow(ErrorType);
+  }
+});
+
+/** Compile-only reproduction: the expression is valid, but its required value must be supplied. */
+function checkRequiredValue() {
+  // @ts-expect-error The required id execution value is missing.
+  query('first user where id > $id');
+}

@@ -1,0 +1,724 @@
+import { expect, it } from 'vite-plus/test';
+
+import { createService, fixturePath } from '../helpers/language-service.js';
+
+const prelude = `
+import { defineQuery } from '../src/index.js';
+function prototype<Input extends object>() { return defineQuery<Input>()(); }
+const query = prototype<{ id: number; kind: 'web' | 'backend'; archived: boolean }>();
+const items = [{ id: 1, kind: 'web' as const, archived: false }];
+const projected = query.select('id, $label as label');
+`;
+
+it('narrows parameter equality using execution values without narrowing skipped optional filters', () => {
+  const text = `import { createQuery, defineQuery } from '../src/index.js';
+type Part = { id: number; kind: 'web' | 'backend'; owner: string | null | undefined };
+const parts: Part[] = [];
+const query = createQuery({ sources: { part: parts } });
+const before: { kind: 'backend' }[] = query('parts where kind = $kind select kind', { where: { kind: 'backend' } });
+const after: { kind: 'backend' }[] = query.parts('select kind where kind = $kind', { where: { kind: 'backend' } });
+const prepared = query.parts.where('kind = $kind').select('kind as category').where('category = $category');
+const alias: { category: 'backend' }[] = prepared.run({ where: { kind: 'backend', category: 'backend' } });
+const first: { category: 'backend' } | undefined = prepared.first().run({ where: { kind: 'backend', category: 'backend' } });
+const reusable = defineQuery<Part>()().where('kind = $kind').select('kind');
+const bound: { kind: 'backend' }[] = reusable.on(parts).run({ where: { kind: 'backend' } });
+const nullValue: { owner: null }[] = query.parts.select('owner').where('owner = $owner').run({ where: { owner: null } });
+const undefinedValue: { owner: undefined }[] = query.parts.select('owner').where('owner = $owner').run({ where: { owner: undefined } });
+const optional = query.parts.select('kind').where('kind = $kind?');
+const supplied: { kind: 'backend' }[] = optional.run({ where: { kind: 'backend' } });
+const missing: { kind: Part['kind'] }[] = optional.run();
+const skipped: { kind: Part['kind'] }[] = optional.run({ where: { kind: undefined } });
+// @ts-expect-error An omitted optional filter cannot narrow.
+const unsafeMissing: { kind: 'backend' }[] = optional.run();
+// @ts-expect-error Undefined skips an optional filter.
+const unsafeSkip: { kind: 'backend' }[] = optional.run({ where: { kind: undefined } });
+function dynamic(kind: Part['kind'], options: { kind?: Part['kind'] }) {
+  // @ts-expect-error A union parameter cannot establish one specific literal.
+  const widened: { kind: 'backend' }[] = query.parts.select('kind').where('kind = $kind').run({ where: { kind } });
+  // @ts-expect-error An optional property may be missing at runtime.
+  const absent: { kind: 'backend' }[] = optional.run({ where: options });
+}
+type Union = { kind: 'web'; url: string } | { kind: 'backend'; port: number };
+const discriminated = createQuery({ collection: [] as Union[] });
+const backend: { kind: 'backend'; port: number }[] = discriminated('where kind = $kind', { where: { kind: 'backend' } });
+const replaced: { category: 'web' }[] = query.parts.where('kind = $kind').select("'web' as category").run({ where: { kind: 'backend' } });
+`;
+  const service = createService(text);
+
+  try {
+    expect(service.getSemanticDiagnostics(fixturePath).map((diagnostic) => diagnostic.messageText)).toEqual([]);
+  } finally {
+    service.dispose();
+  }
+});
+
+it('narrows literal equality through strings, aliases, fluent stages and union members', () => {
+  const text = `import { createQuery, defineQuery } from '../src/index.js';
+type Part = { id: string; kind: 'web' | 'backend'; active: boolean };
+const parts: Part[] = [];
+const query = createQuery({ sources: { part: parts } });
+const direct: { id: string; kind: 'backend' }[] = query("parts select id, kind where kind = 'backend'");
+const before: { id: string; kind: 'backend' }[] = query("parts where kind = 'backend' select id, kind");
+const fluent: { id: string; kind: 'backend' }[] = query.parts.select('id, kind').where("kind = 'backend'").run();
+const alias: { category: 'backend' }[] = query.parts.select('kind as category').where("category = 'backend'").run();
+const first: (Part & { kind: 'backend' }) | undefined = query("first part where kind = 'backend'");
+const active: (Part & { active: true })[] = query.parts.where('active = true').run();
+const definition = defineQuery<Part>()().where("kind = 'backend'");
+const subtype: { id: string; kind: 'backend'; active: boolean; extra: number }[] = definition.on([] as (Part & { extra: number })[]).run();
+type Union = { kind: 'web'; url: string } | { kind: 'backend'; port: number };
+const union = createQuery({ collection: [] as Union[] });
+const backend: { kind: 'backend'; port: number }[] = union("where kind = 'backend'");
+const projected: { port: number }[] = union.build("where kind = 'backend'").select('port').run();
+const parameter: { kind: 'backend' }[] = query('parts select kind where kind = $kind', { where: { kind: 'backend' } });
+// @ts-expect-error Numeric ordering does not establish an exact numeric literal.
+const numeric: { value: 2 }[] = createQuery({ collection: [] as { value: number }[] })('where value > 1');
+`;
+  const service = createService(text);
+
+  try {
+    expect(service.getSemanticDiagnostics(fixturePath).map((diagnostic) => diagnostic.messageText)).toEqual([]);
+  } finally {
+    service.dispose();
+  }
+});
+
+it('displays direct, fluent, prepared and unprojected results as concrete object shapes', () => {
+  const text = `import { createQuery } from '../src/index.js';
+const query = createQuery({ sources: { part: [{ id: 1, name: 'Ada' }] } });
+const result = query('parts select id, name');
+const fluent = query.parts.select('id, name').run();
+const first = query('first part select id, name');
+const all = query('parts');
+const prepared = query.parts.build('select id, name').run();
+const parameterized = query('parts select id, name where id = $id', { where: { id: 1 } });
+function generic<T extends { id: number }>(items: T[]) {
+  const bound = createQuery({ collection: items });
+  const rows: T[] = bound('all');
+  const first: T | undefined = bound('first');
+  return { rows, first };
+}`;
+  const service = createService(text);
+
+  try {
+    expect(service.getSemanticDiagnostics(fixturePath)).toEqual([]);
+
+    for (const name of ['result', 'fluent', 'first', 'all', 'prepared', 'parameterized']) {
+      const position = text.indexOf(`const ${name}`) + 6;
+      const display = service
+        .getQuickInfoAtPosition(fixturePath, position)
+        ?.displayParts?.map((part) => part.text)
+        .join('');
+
+      expect(display).toContain('id: 1;');
+      expect(display).toContain('name: "Ada";');
+      expect(display).not.toContain('Output<');
+      expect(display).not.toContain('Show<');
+    }
+  } finally {
+    service.dispose();
+  }
+});
+
+it('suggests literal equality values after projection in strings and fluent calls', () => {
+  const prefix = `import { createQuery } from '../src/index.js';
+const parts: { id: string; kind: 'web' | 'backend'; archived: boolean }[] = [];
+const query = createQuery({ sources: { part: parts } });\n`;
+  const cases = [
+    ['query', 'parts select id, kind where kind = '],
+    ['query.parts', 'parts select id, kind where kind = '],
+    ["query.parts.select('id, kind').where", 'kind = '],
+    ['query', "parts select id, kind where kind = 'w"],
+    ["query.parts.select('id, kind').where", "kind = 'w"],
+    ["query.parts.select('kind as category').where", 'category = '],
+  ] as const;
+  const calls = cases.map(([callee, expression]) => `${callee}(${JSON.stringify(expression)});`);
+  const text = prefix + calls.join('\n');
+  const service = createService(text);
+
+  try {
+    for (const [index, call] of calls.entries()) {
+      const position = text.indexOf(call, prefix.length) + call.length - 3;
+      const entries = service.getCompletionsAtPosition(fixturePath, position, {})?.entries.map((entry) => entry.name);
+      const expression = cases[index]![1];
+      const stem = expression.slice(0, expression.lastIndexOf('=') + 2);
+
+      expect(entries).toContain(`${stem}'web'`);
+      expect(entries).toContain(`${stem}'backend'`);
+    }
+  } finally {
+    service.dispose();
+  }
+});
+
+it('completes select fields through the public predicate-configured registry', () => {
+  const prefix = `import { createQuery } from '../src/index.js';
+const parts: { id: string; kind: 'web' | 'backend'; archived: boolean }[] = [];
+const query = createQuery({ sources: { part: { collection: parts, extras: { open: part => !part.archived } } } });\n`;
+  const calls = ["query('parts select ');", "query.parts('parts select ');", "query('parts where open select ');"];
+  const text = prefix + calls.join('\n');
+  const service = createService(text);
+
+  try {
+    for (const call of calls) {
+      const position = text.indexOf(call, prefix.length) + call.length - 3;
+      const candidates = service.getCompletionsAtPosition(fixturePath, position, {})?.entries.map((entry) => entry.name);
+      const expression = call.slice(call.indexOf("'") + 1, -3);
+
+      expect(candidates).toContain(`${expression}id`);
+      expect(candidates).toContain(`${expression}kind`);
+    }
+  } finally {
+    service.dispose();
+  }
+});
+
+it('keeps source-aware strings, return shapes and parameter checks consistent between registry and accessor', () => {
+  const text = `
+import { createQuery } from '../src/index.js';
+const users: { id: number; name: string }[] = [];
+const query = createQuery({ sources: { user: users, person: { collection: users, plural: 'people' } } });
+const first = query('first user where id > $id', { where: { id: 1 } });
+const same: typeof first = query.users('first user where id > $id', { where: { id: 1 } });
+const row: { id: number; name: string } | undefined = first;
+const any: boolean = query('any users where id > 0');
+const none: boolean = query.users('none users where id > 0');
+const alias = query('first person select name');
+const aliasRow: { name: string } | undefined = query.people('first person select name');
+// @ts-expect-error Both entry points require the referenced numeric value.
+query('first user where id > $id');
+// @ts-expect-error Both entry points require the referenced numeric value.
+query.users('first user where id > $id');
+// @ts-expect-error The operator and field vocabulary agree.
+query('first user where name > $id', { where: { id: 1 } });
+// @ts-expect-error The operator and field vocabulary agree.
+query.users('first user where name > $id', { where: { id: 1 } });
+// @ts-expect-error The selected accessor cannot switch to a different source.
+query.users('first person where id > 0');
+// @ts-expect-error A result operation uses its declared source-selection rule.
+query('first users where id > 0');
+// @ts-expect-error A result operation uses its declared source-selection rule.
+query.users('first users where id > 0');
+`;
+  const service = createService(text);
+
+  try {
+    expect(service.getSemanticDiagnostics(fixturePath).map((diagnostic) => diagnostic.messageText)).toEqual([]);
+  } finally {
+    service.dispose();
+  }
+});
+
+it('shares source-aware completion candidates at the registry root and accessor', () => {
+  const prefix = `import { createQuery } from '../src/index.js';
+const query = createQuery({ sources: { user: [{ id: 1, name: 'John Doe' }] } });\n`;
+  const expressions = ["query('first user where ');", "query.users('first user where ');"];
+  const text = prefix + expressions.join('\n');
+  const service = createService(text);
+
+  try {
+    const candidates = expressions.map((expression) => {
+      const position = text.indexOf(expression, prefix.length) + expression.length - 3;
+
+      return service
+        .getCompletionsAtPosition(fixturePath, position, {})
+        ?.entries.map((entry) => entry.name)
+        .filter((entry) => entry.startsWith('first user where '))
+        .sort();
+    });
+
+    expect(candidates[0]).toContain('first user where id > $');
+    expect(candidates[0]).toEqual(candidates[1]);
+  } finally {
+    service.dispose();
+  }
+});
+
+it('reports missing execution values as missing arguments rather than an invalid expression', () => {
+  const text = `import { createQuery } from '../src/index.js';
+const query = createQuery({ sources: { user: [{ id: 1, name: 'John Doe' }] } });
+query('first user where id > $id');
+query.users('first user where id > $id');`;
+  const service = createService(text);
+
+  try {
+    expect(service.getSemanticDiagnostics(fixturePath).map((diagnostic) => diagnostic.code)).toEqual([2554, 2554]);
+  } finally {
+    service.dispose();
+  }
+});
+
+it('shows configuration option documentation in editor completions', () => {
+  const prelude = `import { createQuery } from '../src/index.js'; const rows = [{ id: 1 }];\n`;
+  const cases = [
+    ['createQuery({  });', 'collection'],
+    ['createQuery({  });', 'sources'],
+    ['createQuery({ sources: { user: { collection: rows,  } } });', 'plural'],
+    ['createQuery({ collection: rows,  });', 'extras'],
+  ] as const;
+
+  const text = prelude + [...new Set(cases.map(([call]) => call))].join('\n');
+  const service = createService(text);
+
+  try {
+    for (const [call, property] of cases) {
+      const position = text.indexOf(call, prelude.length) + call.indexOf('  ') + 1;
+      const entry = service.getCompletionsAtPosition(fixturePath, position, {})?.entries.find((candidate) => candidate.name === property);
+      const info = entry && service.getCompletionEntryDetails(fixturePath, position, entry.name, {}, entry.source, {}, entry.data);
+
+      expect(info?.documentation?.map((part) => part.text).join(''), property).not.toBe('');
+      expect(info?.documentation?.length, property).toBeGreaterThan(0);
+    }
+  } finally {
+    service.dispose();
+  }
+});
+it('offers stage and field completions in a bound direct string, including an empty string', () => {
+  const prefix = `${prelude}
+import { createQuery } from '../src/index.js';
+const direct = createQuery({ collection: () => items });
+`;
+
+  const cases = [
+    ['', ['select', 'where']],
+    ['se', ['select']],
+    ['select ', ['select id', 'select kind', 'select archived']],
+    ['where ', ['where id = $', 'where kind = $']],
+    [
+      'select id, archived as hidden where ',
+      ['select id, archived as hidden where id = $', 'select id, archived as hidden where hidden = $'],
+    ],
+  ] as const;
+  const calls = cases.map(([input]) => `direct(${JSON.stringify(input)});`);
+  const text = prefix + calls.join('\n');
+  const service = createService(text);
+
+  try {
+    const diagnostics = service.getSemanticDiagnostics(fixturePath);
+
+    for (const [index, [, expected]] of cases.entries()) {
+      const call = calls[index] ?? '';
+      const start = text.indexOf(call, prefix.length);
+      const entries = service.getCompletionsAtPosition(fixturePath, start + call.length - 3, {})?.entries.map((entry) => entry.name);
+
+      for (const suggestion of expected) {
+        expect(entries).toContain(suggestion);
+      }
+
+      expect(
+        diagnostics.some(
+          (diagnostic) =>
+            (diagnostic.start ?? -1) >= start &&
+            (diagnostic.start ?? -1) < start + call.length &&
+            (diagnostic.code === 2345 || diagnostic.code === 2769),
+        ),
+      ).toBe(true);
+    }
+  } finally {
+    service.dispose();
+  }
+});
+
+it('proves dependent values, numeric constraints, original input and bound execution with the installed compiler', () => {
+  const text = `${prelude}
+const rows = projected.where('label = $expected').run(items, { select: { label: 'app' }, where: { expected: 'app' } });
+const label: 'app' = rows[0]!.label;
+const numeric = projected.where('label > $minimum');
+numeric.run(items, { select: { label: 3 }, where: { minimum: 2 } });
+// @ts-expect-error Numeric operators constrain the projected parameter.
+numeric.run(items, { select: { label: 'app' }, where: { minimum: 2 } });
+// @ts-expect-error Downstream values depend on the supplied projection value.
+projected.where('label = $expected').run(items, { select: { label: 'app' }, where: { expected: 1 } });
+// @ts-expect-error Execution checks the original input, not the projection.
+projected.run([{ id: 1, label: 'app' }], { select: { label: 'app' }, where: {} });
+const bound = projected.on(items).where('label = $expected');
+bound.run({ select: { label: 'app' }, where: { expected: 'app' } });
+// @ts-expect-error Bound queries cannot accept another collection.
+bound.run(items, { select: { label: 'app' }, where: { expected: 'app' } });
+// @ts-expect-error Projection removes the original vocabulary.
+projected.where('archived = $value');
+const twice = query.select('id, archived as hidden').where('hidden = $hidden').select('id');
+// @ts-expect-error A second projection drops aliases too.
+twice.where('hidden = $value');
+`;
+  const service = createService(text);
+
+  try {
+    expect(
+      service
+        .getSemanticDiagnostics(fixturePath)
+        .map((diagnostic) => ({ message: diagnostic.messageText, line: text.slice(0, diagnostic.start).split('\n').length })),
+    ).toEqual([]);
+  } finally {
+    service.dispose();
+  }
+});
+
+it('continues quoted selections, literal aliases, comma lists and repeated stages in configured getter queries', () => {
+  const prefix = `${prelude}
+import { createQuery } from '../src/index.js';
+const direct = createQuery({ collection: () => items });
+`;
+  const cases = [
+    ['select "id" ', ['select "id" as', 'select "id",', 'select "id" where', 'select "id" select']],
+    ["select 'something' ", ["select 'something' as"]],
+    ["select 'something' as title ", ["select 'something' as title where", "select 'something' as title select"]],
+    ['select id, ', ['select id, kind', 'select id, archived']],
+    ['select id where id > 0 select ', ['select id where id > 0 select id']],
+    ['select archived as hidden where hidden = false select ', ['select archived as hidden where hidden = false select hidden']],
+  ] as const;
+  const calls = cases.map(([input]) => `direct(${JSON.stringify(input)});`);
+  const text = prefix + calls.join('\n');
+  const service = createService(text);
+
+  try {
+    for (const [index, [, expected]] of cases.entries()) {
+      const call = calls[index] ?? '';
+      const position = text.indexOf(call, prefix.length) + call.length - 3;
+      const entries = service.getCompletionsAtPosition(fixturePath, position, {})?.entries.map((entry) => entry.name);
+
+      for (const suggestion of expected) {
+        expect(entries).toContain(JSON.stringify(suggestion).slice(1, -1));
+      }
+    }
+  } finally {
+    service.dispose();
+  }
+});
+
+it('offers pipeline completion through the normalized registry and its source accessor', () => {
+  const prefix = `${prelude}
+import { createQuery } from '../src/index.js';
+const registry = createQuery({ sources: { part: items } });
+`;
+  const cases = [
+    ['registry', '', ['parts']],
+    ['registry', 'parts ', ['parts select', 'parts where']],
+    ['registry', 'parts select ', ['parts select id', 'parts select kind']],
+    ['registry', 'parts select id ', ['parts select id where', 'parts select id,']],
+    ['registry.parts', 'select id ', ['select id where', 'select id,']],
+  ] as const;
+  const calls = cases.map(([query, input]) => `${query}(${JSON.stringify(input)});`);
+  const text = prefix + calls.join('\n');
+  const service = createService(text);
+
+  try {
+    for (const [index, [, , expected]] of cases.entries()) {
+      const call = calls[index] ?? '';
+      const position = text.indexOf(call, prefix.length) + call.length - 3;
+      const entries = service.getCompletionsAtPosition(fixturePath, position, {})?.entries.map((entry) => entry.name);
+
+      for (const suggestion of expected) {
+        expect(entries).toContain(JSON.stringify(suggestion).slice(1, -1));
+      }
+    }
+  } finally {
+    service.dispose();
+  }
+});
+
+it('offers current-shape fields and numeric operators in actual language-service completions', () => {
+  const text = `${prelude}projected.where('');`;
+  const service = createService(text);
+
+  try {
+    const entries = service.getCompletionsAtPosition(fixturePath, text.lastIndexOf("');"), {})?.entries.map((entry) => entry.name);
+
+    expect(entries).toContain('id = $');
+    expect(entries).toContain('label = $');
+    expect(entries).toContain('label > $');
+    expect(entries).not.toContain('archived = $');
+  } finally {
+    service.dispose();
+  }
+});
+
+it('shares stage state across complete strings, callable refinements and fluent methods', () => {
+  const text = `${prelude}
+const complete = query('select id, $label as label where label = $expected select id');
+const composed = query('select id, $label as label')('where label = $expected')('select id');
+const fluent = projected.where('label = $expected').select('id');
+const options = { select: { label: 'app' as const }, where: { expected: 'app' as const } };
+const a: { id: number }[] = complete.run(items, options);
+const b: typeof a = composed.run(() => items, options);
+const c: typeof a = fluent.run(items, options);
+// @ts-expect-error Dropped projection values are still required at execution.
+complete.run(items, { where: { expected: 'app' } });
+// @ts-expect-error Dropped aliases retain their dependent parameter constraints.
+composed.run(items, { select: { label: 'app' }, where: { expected: false } });
+// @ts-expect-error A later complete-string stage cannot access removed fields.
+query('select id where archived = $hidden');
+// @ts-expect-error Every comma-separated selection must resolve.
+query.select('id, missing');
+// @ts-expect-error No alias is visible within its own projection.
+query.select('id as identifier, identifier');
+const filters = query.where('id > $minimum').where('kind = $kind').select('id');
+filters.run(items, { where: { minimum: 0, kind: 'web' } });
+// @ts-expect-error Earlier filter parameters survive later filters and projections.
+filters.run(items, { where: { kind: 'web' } });
+const conflict = query.where('id = $same').where('kind = $same');
+// @ts-expect-error Repeated incompatible filter requirements cannot be satisfied.
+conflict.run(items, { where: { same: 1 } });
+const independent = query.select('id, $id as label').where('id = $id');
+independent.run(items, { select: { id: 'text' }, where: { id: 1 } });
+// @ts-expect-error Only referenced projection parameters are allowed.
+complete.run(items, { select: { label: 'app', extra: true }, where: { expected: 'app' } });
+// @ts-expect-error Only referenced namespaces are allowed.
+query.where('id = $id').run(items, { where: { id: 1 }, select: {} });
+`;
+  const service = createService(text);
+
+  try {
+    expect(
+      service
+        .getSemanticDiagnostics(fixturePath)
+        .map((diagnostic) => ({ message: diagnostic.messageText, line: text.slice(0, diagnostic.start).split('\n').length })),
+    ).toEqual([]);
+  } finally {
+    service.dispose();
+  }
+});
+
+it('prepares execution-only terminals without requiring collection data at construction', () => {
+  const text = `${prelude}
+const first = query.select('id').first();
+const row: { id: number } | undefined = first.run(items);
+const exists: boolean = query.any().run(items);
+const absent: boolean = query.on(items).none().run();
+const parameterized = projected.where('label = $expected').first();
+const result = parameterized.run(items, { select: { label: 'app' }, where: { expected: 'app' } });
+const label: 'app' | undefined = result?.label;
+// @ts-expect-error Reusable terminals require their original collection at execution.
+first.run();
+// @ts-expect-error A terminal is no longer refinable.
+first.select('id');
+// @ts-expect-error A terminal is no longer callable with strings.
+first('select id');
+// @ts-expect-error Parameter-free execution accepts no options object.
+first.run(items, {});
+// @ts-expect-error Required parameters remain required after a terminal.
+parameterized.run(items);
+const extended = [{ id: 1, kind: 'web' as const, archived: false, extra: true }];
+const unchanged: typeof extended = query.run(extended);
+`;
+  const service = createService(text);
+
+  try {
+    expect(
+      service
+        .getSemanticDiagnostics(fixturePath)
+        .map((diagnostic) => ({ message: diagnostic.messageText, line: text.slice(0, diagnostic.start).split('\n').length })),
+    ).toEqual([]);
+  } finally {
+    service.dispose();
+  }
+});
+
+it('completes conditions against projected fields in complete strings and callable branches', () => {
+  for (const call of ["query('select id, $label as label where ');", "projected('where ');"]) {
+    const text = `${prelude}${call}`;
+    const service = createService(text);
+
+    try {
+      const entries = service.getCompletionsAtPosition(fixturePath, text.lastIndexOf("');"), {})?.entries.map((entry) => entry.name);
+      const prefix = call.startsWith('query(') ? 'select id, $label as label where ' : 'where ';
+
+      expect(entries).toContain(`${prefix}id = $`);
+      expect(entries).toContain(`${prefix}label = $`);
+      expect(entries).toContain(`${prefix}label > $`);
+      expect(entries).not.toContain(`${prefix}archived = $`);
+    } finally {
+      service.dispose();
+    }
+  }
+});
+
+it('keeps optional filters optional and rejects extra execution keys from variables', () => {
+  const text = `${prelude}
+const optional = query.where('id = $id?');
+optional.run(items);
+optional.run(items, {});
+optional.run(items, { where: {} });
+optional.run(items, { where: { id: undefined } });
+optional.on(items).first().run();
+const mixed = optional.where('kind = $kind');
+mixed.run(items, { where: { kind: 'web' } });
+// @ts-expect-error Required conditions still require an options object.
+mixed.run(items);
+// @ts-expect-error Required values still require their namespace.
+mixed.run(items, {});
+// @ts-expect-error Optional parameters still have a field-specific value type.
+optional.run(items, { where: { id: 'wrong' } });
+// @ts-expect-error Null is supplied, not an omitted numeric value.
+optional.run(items, { where: { id: null } });
+const nullable = prototype<{ value: number | null }>().where('value = $value?');
+nullable.run([{ value: null }], { where: { value: null } });
+const extraWhere = { where: { id: 1, surprise: true } };
+// @ts-expect-error Nested filter keys are exact even when options come from a variable.
+optional.run(items, extraWhere);
+const extraSelect = { select: { label: 'app', surprise: true } };
+// @ts-expect-error Nested projection keys are exact even when options come from a variable.
+projected.run(items, extraSelect);
+const requiredAgain = optional.where('id = $id');
+// @ts-expect-error A required occurrence overrides optional occurrences of the same name.
+requiredAgain.run(items);
+requiredAgain.run(items, { where: { id: 1 } });
+const dropped = projected.where('label = $expected?').select('id');
+dropped.run(items, { select: { label: 'app' } });
+// @ts-expect-error Optional filters do not make projection values optional.
+dropped.run(items);
+// @ts-expect-error Projection parameters cannot use optional syntax.
+query.select('$label? as label');
+// @ts-expect-error Incomplete parameter markers are suggestions, not executable conditions.
+query('where id = $');
+`;
+  const service = createService(text);
+
+  try {
+    expect(
+      service
+        .getSemanticDiagnostics(fixturePath)
+        .map((diagnostic) => ({ message: diagnostic.messageText, line: text.slice(0, diagnostic.start).split('\n').length })),
+    ).toEqual([]);
+  } finally {
+    service.dispose();
+  }
+});
+
+it('respects double-quoted identifiers, escaped names, commas and whitespace at stage boundaries', () => {
+  const text = `${prelude}
+const reserved = prototype<{ where: number; select: boolean; 'odd, field': string; 'a"b': number }>();
+const source = [{ where: 1, select: true, 'odd, field': 'ok', 'a"b': 2 }];
+const pipeline = reserved('select "where" as id,"select" as hidden where id = $id select id');
+const result: { id: number }[] = pipeline.run(source, { where: { id: 1 } });
+const fluent = reserved.select('"odd, field" as "group by"').select('"group by" as title');
+const titles: { title: string }[] = fluent.run(source);
+const escaped: { value: number }[] = reserved.select('"a\\\\"b" as value').run(source);
+query('  select id,kind\\n where id=$id\\t select kind  ').run(items, { where: { id: 1 } });
+// @ts-expect-error Reserved field names require quotes.
+reserved.select('where');
+// @ts-expect-error Reserved aliases require quotes too.
+query.select('id as where');
+// @ts-expect-error Duplicate output names are rejected.
+query.select('id, kind as id');
+// @ts-expect-error Quoting does not permit duplicate output names.
+query.select('id, kind as "id"');
+// @ts-expect-error Missing expressions after commas are rejected.
+query.select('id,');
+// @ts-expect-error Unterminated identifiers are rejected.
+query('select "id');
+// @ts-expect-error Single quotes do not identify fields.
+query.select("'id'");
+// @ts-expect-error Invalid escapes are rejected.
+query.select('"i\\\\qd"');
+`;
+  const service = createService(text);
+
+  try {
+    expect(
+      service
+        .getSemanticDiagnostics(fixturePath)
+        .map((diagnostic) => ({ message: diagnostic.messageText, line: text.slice(0, diagnostic.start).split('\n').length })),
+    ).toEqual([]);
+  } finally {
+    service.dispose();
+  }
+});
+
+it('executes complete strings with the same inference and options as prepared bound queries', () => {
+  const text = `${prelude}
+const bound = query.on(items);
+const direct = bound('select id, $label as label where label = $expected', { select: { label: 'app' }, where: { expected: 'app' } });
+const label: 'app' = direct[0]!.label;
+const prepared = bound.build('select id, $label as label')('where label = $expected');
+const rows: typeof direct = prepared.run({ select: { label: 'app' }, where: { expected: 'app' } });
+const selectedRows: { id: number }[] = bound('select id');
+bound('where id = $id?');
+const numeric = bound('select $value as value where value > $minimum', { select: { value: 3 }, where: { minimum: 2 } });
+const value: 3 = numeric[0]!.value;
+// @ts-expect-error Direct numeric comparisons constrain projection values too.
+bound('select $value as value where value > $minimum', { select: { value: 'wrong' }, where: { minimum: 2 } });
+// @ts-expect-error Direct strings retain dependent parameter checking.
+bound('select $label as label where label = $expected', { select: { label: 'app' }, where: { expected: false } });
+// @ts-expect-error Direct execution cannot omit required parameters.
+bound('where id = $id');
+// @ts-expect-error Parameter-free direct execution cannot accept options.
+bound('select id', {});
+// @ts-expect-error Bound direct execution cannot accept another collection.
+bound('select id', items);
+// @ts-expect-error Complete strings reject removed fields.
+bound('select id where kind = $kind', { where: { kind: 'web' } });
+`;
+  const service = createService(text);
+
+  try {
+    expect(
+      service
+        .getSemanticDiagnostics(fixturePath)
+        .map((diagnostic) => ({ message: diagnostic.messageText, line: text.slice(0, diagnostic.start).split('\n').length })),
+    ).toEqual([]);
+  } finally {
+    service.dispose();
+  }
+});
+
+it('suggests quoted reserved fields while excluding numeric operators for text', () => {
+  const text = `${prelude}const reserved = prototype<{ where: number; title: string }>(); reserved.where('');`;
+  const service = createService(text);
+
+  try {
+    const entries = service.getCompletionsAtPosition(fixturePath, text.lastIndexOf("');"), {})?.entries.map((entry) => entry.name);
+
+    expect(entries).toContain('"where" = $');
+    expect(entries).toContain('"where" > $');
+    expect(entries).toContain('title = $');
+    expect(entries).not.toContain('where = $');
+    expect(entries).not.toContain('title > $');
+  } finally {
+    service.dispose();
+  }
+});
+
+it('checks actual factory declarations, literal expressions, registry selection and dynamic input boundaries', () => {
+  const text = `${prelude}
+import { createQuery } from '../src/index.js';
+const bound = createQuery({ collection: items });
+const rows = bound('select id, archived as hidden where hidden = false select id');
+const id: number = rows[0]!.id;
+const registry = createQuery({ sources: { part: items } });
+registry('parts select id');
+registry('  parts\\nselect id');
+registry.parts.select('id').run();
+// @ts-expect-error A registry root must select a source before field methods.
+registry.select('id');
+// @ts-expect-error Unknown source headers are rejected.
+registry('other select id');
+// @ts-expect-error The source name is plural for collection pipelines.
+registry('part select id');
+// @ts-expect-error The selected source determines the vocabulary.
+registry('parts select missing');
+// @ts-expect-error Literal equality checks field values.
+bound('where kind = false');
+// @ts-expect-error Numeric operators reject text literals.
+bound("where id > 'wrong'");
+function dynamic(text: string, union: 'select id' | 'select kind') {
+  // @ts-expect-error Dynamic strings cannot bypass grammar validation.
+  bound(text);
+  // @ts-expect-error Dynamic projections cannot bypass grammar validation.
+  bound.select(text);
+  // @ts-expect-error Narrow expression unions before executing them.
+  bound(union);
+}
+`;
+  const service = createService(text);
+
+  try {
+    expect(service.getSyntacticDiagnostics(fixturePath).map((diagnostic) => diagnostic.messageText)).toEqual([]);
+    expect(
+      service
+        .getSemanticDiagnostics(fixturePath)
+        .map((diagnostic) => ({ message: diagnostic.messageText, line: text.slice(0, diagnostic.start).split('\n').length })),
+    ).toEqual([]);
+  } finally {
+    service.dispose();
+  }
+});

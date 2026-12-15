@@ -1,0 +1,212 @@
+import { QueryEvaluationError, QueryParameterError } from '../errors.js';
+
+import type { Operation, Stage } from './parse.js';
+
+type Namespace = 'select' | 'where';
+interface Requirement {
+  required: boolean;
+  numeric: boolean;
+}
+
+function invalid(parameter: string, reason: string): never {
+  throw new QueryParameterError({ parameter, reason });
+}
+
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function requirements(stages: readonly Stage[]) {
+  const result = { select: new Map<string, Requirement>(), where: new Map<string, Requirement>() };
+  let origins = new Map<string, string>();
+
+  const add = (section: Namespace, name: string, required: boolean, numeric = false) => {
+    const previous = result[section].get(name);
+    result[section].set(name, { required: required || previous?.required === true, numeric: numeric || previous?.numeric === true });
+  };
+
+  for (const stage of stages) {
+    if (stage.kind === 'select') {
+      const next = new Map<string, string>();
+
+      for (const field of stage.fields) {
+        const origin =
+          field.value.kind === 'parameter' ? field.value.name : field.value.kind === 'field' ? origins.get(field.value.name) : undefined;
+
+        if (field.value.kind === 'parameter') {
+          add('select', field.value.name, true);
+        }
+
+        if (origin !== undefined) {
+          next.set(field.name, origin);
+        }
+      }
+
+      origins = next;
+    } else if (stage.kind === 'where') {
+      if (stage.value.kind === 'parameter') {
+        add('where', stage.value.name, !stage.value.optional, stage.operator === '>');
+      }
+
+      const origin = origins.get(stage.field);
+
+      if (stage.operator === '>' && origin !== undefined) {
+        add('select', origin, true, true);
+      }
+    }
+  }
+
+  return result;
+}
+
+/** Validate and snapshot only referenced own values, once per execution. */
+function parameters(stages: readonly Stage[], args: unknown[]) {
+  const needed = requirements(stages);
+  const count = needed.select.size + needed.where.size;
+
+  if (count === 0 && args.length !== 0) {
+    invalid('', 'This pipeline does not accept execution options.');
+  }
+
+  if (args.length > 1 || (args.length === 1 && !record(args[0]))) {
+    invalid('', 'Expected one namespaced options object.');
+  }
+
+  const options = args[0] ?? {};
+
+  if (!record(options)) {
+    invalid('', 'Expected a namespaced options object.');
+  }
+
+  for (const key of Reflect.ownKeys(options)) {
+    if ((key !== 'select' && key !== 'where') || needed[key].size === 0) {
+      invalid(String(key), 'Namespace is not referenced by this pipeline.');
+    }
+  }
+
+  const result = { select: new Map<string, unknown>(), where: new Map<string, unknown>() };
+
+  for (const section of ['select', 'where'] as const) {
+    const given = Object.hasOwn(options, section) ? options[section] : undefined;
+    const sectionRequired = [...needed[section].values()].some((requirement) => requirement.required);
+
+    if (given === undefined && sectionRequired) {
+      invalid(section, 'Required parameter namespace is missing.');
+    }
+
+    if (given !== undefined && !record(given)) {
+      invalid(section, 'Expected a parameter object.');
+    }
+
+    const values = given ?? {};
+
+    for (const key of Reflect.ownKeys(values)) {
+      if (typeof key !== 'string' || !needed[section].has(key)) {
+        invalid(`${section}.${String(key)}`, 'Parameter is not referenced by this pipeline.');
+      }
+    }
+
+    for (const [name, requirement] of needed[section]) {
+      if (!Object.hasOwn(values, name) && requirement.required) {
+        invalid(`${section}.${name}`, 'Required parameter is missing.');
+      }
+
+      const value = Object.hasOwn(values, name) ? Reflect.get(values, name) : undefined;
+
+      if (value !== null && value !== undefined && !['string', 'number', 'boolean'].includes(typeof value)) {
+        invalid(`${section}.${name}`, 'Expected a scalar value.');
+      }
+
+      if (
+        !(value === undefined && !requirement.required) &&
+        requirement.numeric &&
+        (typeof value !== 'number' || !Number.isFinite(value))
+      ) {
+        invalid(`${section}.${name}`, 'Numeric comparisons require finite numbers.');
+      }
+
+      result[section].set(name, value);
+    }
+  }
+
+  return result;
+}
+
+/** Eager stage order is observable: each stage finishes before the next starts, including before terminals. */
+export function executePipeline(
+  stages: readonly Stage[],
+  operation: Operation,
+  args: unknown[],
+  read: () => readonly object[],
+  subject: string,
+  extras: ReadonlyMap<string, (row: object) => boolean> = new Map(),
+) {
+  const values = parameters(stages, args);
+  let rows: readonly object[] = read();
+
+  for (const stage of stages) {
+    try {
+      if (stage.kind === 'predicate') {
+        const predicate = extras.get(stage.name);
+
+        if (!predicate) {
+          throw new TypeError('Registered predicate is unavailable.');
+        }
+
+        rows = rows.filter((row) => (stage.negate ? !predicate(row) : predicate(row)));
+      } else if (stage.kind === 'where') {
+        const right = stage.value.kind === 'parameter' ? values.where.get(stage.value.name) : stage.value.value;
+
+        if (stage.value.kind === 'parameter' && stage.value.optional && right === undefined) {
+          continue;
+        }
+
+        rows = rows.filter((row) => {
+          const left: unknown = Reflect.get(row, stage.field);
+
+          if (stage.operator === '=') {
+            return left === right;
+          }
+
+          if (typeof left !== 'number' || !Number.isFinite(left) || typeof right !== 'number') {
+            throw new TypeError('Numeric comparisons require finite numbers.');
+          }
+
+          return left > right;
+        });
+      } else {
+        rows = rows.map((row) => {
+          const output: Record<string, unknown> = {};
+
+          for (const field of stage.fields) {
+            const value =
+              field.value.kind === 'parameter'
+                ? values.select.get(field.value.name)
+                : field.value.kind === 'literal'
+                  ? field.value.value
+                  : Reflect.get(row, field.value.name);
+            Object.defineProperty(output, field.name, { value, enumerable: true, writable: true, configurable: true });
+          }
+
+          return output;
+        });
+      }
+    } catch (cause) {
+      throw new QueryEvaluationError(
+        { subject, ...(stage.kind === 'where' ? { field: stage.field } : stage.kind === 'predicate' ? { field: stage.name } : {}) },
+        { cause },
+      );
+    }
+  }
+
+  switch (operation) {
+    case 'first':
+      return rows[0];
+    case 'any':
+      return rows.length > 0;
+    case 'none':
+      return rows.length === 0;
+    case 'all':
+      return [...rows];
+  }
+}

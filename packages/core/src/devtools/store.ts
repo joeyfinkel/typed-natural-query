@@ -205,6 +205,7 @@ export class QueryDevtoolsStore {
         parameters: this.#captureValues ? previewValue(args[0]) : undefined,
         result: this.#captureValues && outcome.status === 'success' ? previewValue(outcome.result) : undefined,
         error: this.#captureValues && outcome.status === 'error' ? previewValue(outcome.error) : undefined,
+        ...(start.pipeline ? { pipeline: Object.freeze(start.pipeline.slice(0, 64).map((stage) => stage.slice(0, 2000))) } : {}),
       });
       this.#executions.push(execution);
 

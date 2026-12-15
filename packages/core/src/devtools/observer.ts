@@ -34,7 +34,7 @@ export class QueryObserver {
    * @param args - Arguments inspected only after execution, without invoking their getters.
    * @param evaluate - Original query execution whose result or error is preserved exactly.
    */
-  execute<Result>(expression: unknown, args: unknown[], evaluate: () => Result): Result {
+  execute<Result>(expression: unknown, args: unknown[], evaluate: () => Result, describePipeline?: () => readonly string[]): Result {
     const store = getScopedDevtools() ?? this.store ?? getSharedDevtools();
 
     if (!store?.isEnabled) {
@@ -54,7 +54,7 @@ export class QueryObserver {
 
       try {
         if (start) {
-          store.finish(start, args, { status: 'success', result });
+          store.finish(describePipeline ? { ...start, pipeline: describePipeline() } : start, args, { status: 'success', result });
         }
       } catch {
         // Preserve the original result when inspection fails.
@@ -64,7 +64,7 @@ export class QueryObserver {
     } catch (error) {
       try {
         if (start) {
-          store.finish(start, args, { status: 'error', error });
+          store.finish(describePipeline ? { ...start, pipeline: describePipeline() } : start, args, { status: 'error', error });
         }
       } catch {
         // Preserve the original error when inspection fails.

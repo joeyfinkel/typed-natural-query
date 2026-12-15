@@ -1,8 +1,24 @@
 import { describe, expect, it } from 'vite-plus/test';
 
-import { createQuery, QueryEvaluationError, QuerySyntaxError } from '../../src/index.js';
+import { createQuery, QueryEvaluationError, QueryRegistrationError, QuerySyntaxError } from '../../src/index.js';
 
 describe('remaining Pullfrog contracts', () => {
+  it('requires one explicit configuration and rejects positional source overloads', () => {
+    const items = [{ id: 1 }];
+
+    for (const args of [
+      [items],
+      [() => items],
+      [{ item: items }],
+      [items, { grammar: 'pipeline' }],
+      [{ collection: items }, {}],
+      [{ collection: items, sources: { item: items } }],
+      [{ collection: items, surprise: true }],
+    ]) {
+      expect(() => Reflect.apply(createQuery, undefined, args)).toThrow(QueryRegistrationError);
+    }
+  });
+
   it('binds inherited collection getters as configured single sources', () => {
     class Config {
       get collection() {
@@ -35,17 +51,17 @@ describe('remaining Pullfrog contracts', () => {
   });
 
   it('supports all TypeScript object rows, including arrays and callable objects', () => {
-    const arrays = createQuery([[1, 2]]);
+    const arrays = createQuery({ collection: [[1, 2]] });
     const callable = Object.assign(() => true, { id: 1 });
-    const functions = createQuery([callable]);
+    const functions = createQuery({ collection: [callable] });
 
     expect(arrays('all')).toEqual([[1, 2]]);
-    expect(arrays('where length is 2')).toHaveLength(1);
-    expect(functions('where id is 1')).toEqual([callable]);
+    expect(arrays('where length = 2')).toHaveLength(1);
+    expect(functions('where id = 1')).toEqual([callable]);
   });
 
   it('rejects sparse source arrays consistently across all operations', () => {
-    const query = createQuery(new Array<{ id: number }>(1));
+    const query = createQuery({ collection: new Array<{ id: number }>(1) });
 
     for (const operation of ['all', 'first', 'any', 'none']) {
       expect(() => Reflect.apply(query, undefined, [operation])).toThrow(QueryEvaluationError);
@@ -53,7 +69,7 @@ describe('remaining Pullfrog contracts', () => {
   });
 
   it('keeps arbitrary malformed inputs inside the syntax error family', () => {
-    const query = createQuery([{ id: 1 }]);
+    const query = createQuery({ collection: [{ id: 1 }] });
     const circular: { self?: unknown } = {};
 
     circular.self = circular;
@@ -69,10 +85,10 @@ describe('remaining Pullfrog contracts', () => {
     }
   });
 
-  it('executes the same decimal spellings offered by completions', () => {
-    const query = createQuery([{ value: 1e-7 as const, large: 1e21 as const }]);
+  it('executes decimal literal spellings', () => {
+    const query = createQuery({ collection: [{ value: 1e-7 as const, large: 1e21 as const }] });
 
-    expect(query('where value is 0.0000001')).toHaveLength(1);
-    expect(query('where large is 1000000000000000000000')).toHaveLength(1);
+    expect(Reflect.apply(query, undefined, ['where value = 0.0000001'])).toHaveLength(1);
+    expect(Reflect.apply(query, undefined, ['where large = 1000000000000000000000'])).toHaveLength(1);
   });
 });

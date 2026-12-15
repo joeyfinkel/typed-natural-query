@@ -72,18 +72,37 @@ import {createQueryDevtools} from 'typed-natural-query/devtools';
 import {z} from 'zod';
 interface Part {id: number; archived: boolean; kind: 'web' | 'backend'}
 const parts: Part[] = [];
-const schemaDefinition = defineQuery({input: z.object({id: z.number(), archived: z.boolean(), kind: z.enum(['web', 'backend'])}), extras: {open: part => !part.archived}});
+const pipeline = defineQuery<Part>()().select('id, $label as label').where('label = $expected');
+const pipelineRows = pipeline(parts, {select: {label: 'app'}, where: {expected: 'app'}});
+const pipelineLabel: 'app' = pipelineRows[0]!.label;
+const projectedRows: {id: number}[] = createQuery({ collection: parts })('select id, archived as hidden where hidden = false select id');
+const pipelineRegistry = createQuery({ sources: {part: parts} });
+const registeredProjection: {id: number}[] = pipelineRegistry('parts select id');
+const registeredFirst: Part | undefined = pipelineRegistry('first part where id > $id', {where: {id: 0}});
+const accessorFirst: Part | undefined = pipelineRegistry.parts('first part where id > $id', {where: {id: 0}});
+// @ts-expect-error Both source-selection forms require referenced execution values.
+pipelineRegistry('first part where id > $id');
+const explicitPipelineRows: {id: number}[] = createQuery({ collection: parts }).select('id').run();
+const configuredPipelineRows: {id: number}[] = createQuery({ collection: parts }).select('id').run();
+const predicates = {open: (part: Part) => !part.archived};
+createQuery({ collection: parts, extras: predicates, grammar: 'natural' })('where open');
+createQuery({ collection: parts, extras: {open: part => !part.archived}, grammar: 'natural' })('where open');
+// @ts-expect-error dependent projection values remain checked in generated declarations
+pipeline(parts, {select: {label: 'app'}, where: {expected: 1}});
+// @ts-expect-error projections remove original vocabulary in generated declarations
+pipeline.where('archived = $value');
+const schemaDefinition = defineQuery({ input: z.object({id: z.number(), archived: z.boolean(), kind: z.enum(['web', 'backend'])}), extras: {open: part => !part.archived}, grammar: 'natural' });
 const reusable = schemaDefinition.build('first where open and kind is web');
 const built: Part | undefined = reusable('and id is $id?')(parts, {id: undefined});
-const boundBuilt: Part[] = createQuery(parts).build('where kind is web')();
+const boundBuilt: Part[] = createQuery({ collection: parts, grammar: 'natural' }).build('where kind is web')();
 // @ts-expect-error builder parameters retain schema-derived operand types
 reusable('and id is $id')(parts, {id: 'wrong'});
 const inspection = createQueryDevtools({maxExecutions: 2});
 const snapshot = inspection.client.getViewModel();
-const definition = defineQuery<Part>()({extras: {open: part => !part.archived}});
-const conditional = defineQuery<Part>()(Math.random() > 0.5 ? {extras: {open: part => !part.archived}} : undefined);
+const definition = defineQuery<Part>()({ extras: {open: part => !part.archived}, grammar: 'natural' });
+const conditional = defineQuery<Part>()({ extras: Math.random() > 0.5 ? {open: part => !part.archived} : undefined, grammar: 'natural' });
 const optionalPredicates: {extras?: {open?: (part: Part) => boolean}} = {extras: {open: undefined}};
-defineQuery<Part>()(optionalPredicates).on(parts)('all');
+defineQuery<Part>()({ ...(optionalPredicates), grammar: 'natural' }).on(parts)('all');
 // @ts-expect-error conditional predicates are not guaranteed to be registered
 conditional.on(parts)('where open');
 // @ts-expect-error the class is exported only as a type; use the factory
@@ -95,10 +114,10 @@ function select<T extends Part>(items: T[], id?: number): T | undefined {
 const selected: (Part & {label: string}) | undefined = select([] as (Part & {label: string})[]);
 // @ts-expect-error optional operands still use the shape's field type
 definition.on(parts)('where id is $id?', {id: 'wrong'});
-const query = createQuery(parts, {extras: {open: part => !part.archived}});
+const query = createQuery({ collection: parts, extras: {open: part => !part.archived}, grammar: 'natural' });
 const all: Part[] = query('where open and kind is web');
 const first: Part | undefined = query('first where id is $id', {id: 1});
-const queries = createQuery({part: {collection: parts, extras: {open: part => !part.archived}}});
+const queries = createQuery({ sources: {part: {collection: parts, extras: {open: part => !part.archived}}}, grammar: 'natural' });
 queries.parts('any where open');
 // @ts-expect-error parameter argument is required
 query('where id is $id');
@@ -124,17 +143,25 @@ import {createQueryDevtools} from 'typed-natural-query/devtools';
 import {z} from 'zod';
 assert.equal('QueryDefinition' in publicApi, false);
 const parts = [{id: 1, archived: false}];
+const pipeline = createQuery({ collection: parts });
+assert.deepEqual(pipeline('select id, archived as hidden where hidden = false select id'), [{id: 1}]);
+assert.deepEqual(pipeline.select('id, $label as label').where('label = $expected')({select: {label: 'app'}, where: {expected: 'app'}}), [{id: 1, label: 'app'}]);
+assert.deepEqual(createQuery({ sources: {part: parts} })('parts select id'), [{id: 1}]);
+const registry = createQuery({sources: {part: parts}});
+assert.equal(registry('first part where id > $id', {where: {id: 0}}), parts[0]);
+assert.equal(registry.parts('first part where id > $id', {where: {id: 0}}), parts[0]);
+assert.deepEqual(pipeline.select('id').first()(), {id: 1});
 const inspection = createQueryDevtools({enabled: true});
-const schemaDefinition = inspection.run(() => defineQuery({input: z.object({id: z.number(), archived: z.boolean()}), extras: {open: part => !part.archived}}));
+const schemaDefinition = inspection.run(() => defineQuery({ input: z.object({id: z.number(), archived: z.boolean()}), extras: {open: part => !part.archived}, grammar: 'natural' }));
 assert.equal(schemaDefinition.build('first where open')(parts), parts[0]);
 assert.equal(inspection.getSnapshot().executions.length, 1);
 inspection.dispose();
-assert.deepEqual(defineQuery()({extras: {open: undefined}}).on(parts)('all'), parts);
-const query = createQuery(parts, {extras: {open: part => !part.archived}});
+assert.deepEqual(defineQuery()({ extras: {open: undefined}, grammar: 'natural' }).on(parts)('all'), parts);
+const query = createQuery({ collection: parts, extras: {open: part => !part.archived}, grammar: 'natural' });
 assert.equal(query('first where open and id is $id', {id: 1}), parts[0]);
 class Filters { get id() { return 2; } }
 assert.deepEqual(query('where id is $id?', new Filters()), []);
-assert.equal(createQuery({part: parts}).parts('any'), true);
+assert.equal(createQuery({ sources: {part: parts}, grammar: 'natural' }).parts('any'), true);
 assert.throws(() => query('where id is $id'), QueryParameterError);
 `,
     );
@@ -153,11 +180,11 @@ import {createQuery} from 'typed-natural-query';
 import {enableQueryDevtools} from 'typed-natural-query/devtools';
 globalThis.window = {};
 const store = enableQueryDevtools({enabled: true});
-createQuery([{id: 1}])('all');
+createQuery({ collection: [{id: 1}], grammar: 'natural' })('all');
 const copiedTools = await import('typed-natural-query-copy/devtools');
 const copiedCore = await import('typed-natural-query-copy');
 assert.equal(copiedTools.enableQueryDevtools(), store);
-copiedCore.createQuery([{id: 2}])('all');
+copiedCore.createQuery({ collection: [{id: 2}], grammar: 'natural' })('all');
 assert.equal(store.getSnapshot().executions.length, 2);
 store.dispose();
 `,
@@ -174,7 +201,7 @@ import assert from 'node:assert/strict';
 import {createQuery} from 'typed-natural-query';
 import {createQueryDevtools} from 'typed-natural-query/devtools';
 const store = createQueryDevtools();
-assert.deepEqual(store.run(() => createQuery([{id: 1}])('all')), [{id: 1}]);
+assert.deepEqual(store.run(() => createQuery({ collection: [{id: 1}], grammar: 'natural' })('all')), [{id: 1}]);
 assert.equal(store.isEnabled, false);
 assert.equal(store.getSnapshot().executions.length, 0);
 `,

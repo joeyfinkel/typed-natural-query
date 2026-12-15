@@ -21,6 +21,8 @@ export interface QueryExecution {
   readonly parameters: string | undefined;
   readonly result: string | undefined;
   readonly error: string | undefined;
+  /** Ordered, bounded AST descriptions for an opt-in pipeline; never contains execution values. */
+  readonly pipeline?: readonly string[];
 }
 
 export interface QueryDevtoolsSnapshot {
@@ -45,6 +47,7 @@ export interface ExecutionStart {
   readonly expression: string;
   readonly at: number;
   readonly started: number;
+  readonly pipeline?: readonly string[];
 }
 
 export type ExecutionOutcome = { status: 'success'; result: unknown } | { status: 'error'; error: unknown };
