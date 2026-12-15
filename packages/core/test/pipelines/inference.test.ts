@@ -10,6 +10,72 @@ const items = [{ id: 1, kind: 'web' as const, archived: false }];
 const projected = query.select('id, $label as label');
 `;
 
+it('suggests trailing terminals only after complete collection stages without a prefix', () => {
+  const prefix = `import { createQuery } from '../src/index.js'; const query = createQuery({ collection: [{ id: 1 }] });\n`;
+  const calls = ['query("select id ");', 'query("select id fi");', 'query("first select id ");'];
+  const text = prefix + calls.join('\n');
+  const service = createService(text);
+
+  try {
+    const candidates = calls.map((call) =>
+      service
+        .getCompletionsAtPosition(fixturePath, text.indexOf(call, prefix.length) + call.length - 3, {})
+        ?.entries.map((entry) => entry.name),
+    );
+
+    for (const terminal of ['first', 'any', 'none', 'all']) {
+      expect(candidates[0]).toContain(`select id ${terminal}`);
+      expect(candidates[2]).not.toContain(`first select id ${terminal}`);
+    }
+
+    expect(candidates[1]).toContain('select id first');
+  } finally {
+    service.dispose();
+  }
+});
+
+it('types trailing terminals as execution-only while preserving refinable prefix queries', () => {
+  const text = `import { createQuery, defineQuery } from '../src/index.js';
+type Part = { id: number; kind: 'web' | 'backend' };
+const parts: Part[] = [];
+const query = createQuery({ collection: parts });
+const first: { id: number } | undefined = query('select id first');
+const all: { id: number }[] = query('select id all');
+const exists: boolean = query('where id > $id select id any', { where: { id: 0 } });
+const terminal = query.build('where kind = $kind select id, kind first');
+const row: { id: number; kind: 'web' } | undefined = terminal.run({ where: { kind: 'web' } });
+const refined: { id: number } | undefined = query.select('id')('first').run();
+const definition = defineQuery<Part>()();
+const reusable: { id: number } | undefined = definition.build('select id first').run(parts);
+const prefix = definition.build('first where id > 0')('where kind = $kind');
+prefix.run(parts, { where: { kind: 'web' } });
+const registry = createQuery({ sources: { part: parts } });
+const registered: { id: number } | undefined = registry('parts select id first');
+const accessed: { id: number } | undefined = registry.parts('parts select id first');
+// @ts-expect-error A terminal callable only accepts execution arguments.
+terminal('where id = 1');
+// @ts-expect-error Terminals expose no field methods.
+terminal.select('id');
+// @ts-expect-error Required parameters still apply after termination.
+terminal.run();
+// @ts-expect-error Stages cannot follow a trailing terminal.
+query('select id first where id = 1');
+// @ts-expect-error A string cannot combine prefix and trailing operations.
+query('first select id first');
+// @ts-expect-error A prefix cannot be mixed with a terminal in a later refinement.
+prefix('select id first');
+// @ts-expect-error Fluent methods only accept stage bodies.
+query.select('id first');
+`;
+  const service = createService(text);
+
+  try {
+    expect(service.getSemanticDiagnostics(fixturePath).map((diagnostic) => diagnostic.messageText)).toEqual([]);
+  } finally {
+    service.dispose();
+  }
+});
+
 it('suggests collection stages and membership on the public collection binding', () => {
   const prefix = `import { createQuery } from '../src/index.js';
 const items: { id: number; kind: 'web' | 'backend' }[] = [];

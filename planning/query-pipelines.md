@@ -1,6 +1,6 @@
 # Ordered query pipelines
 
-Status: the core pipeline implementation is delivered in PR #19. This document records implemented decisions and the remaining delivery sequence; examples using sorting, grouping, or trailing string terminals remain proposals.
+Status: the core pipeline implementation is delivered in PR #19. This document records implemented decisions and the remaining delivery sequence; examples using sorting or grouping remain proposals.
 
 ## Inference gate progress
 
@@ -12,7 +12,7 @@ The experimental grammar uses case-sensitive keywords, double-quoted identifiers
 
 Pipelines are the default for `createQuery` and `defineQuery`; the deprecated `grammar: 'natural'` setting retains legacy strings and flat parameters during migration. The runtime supports configured arrays/getters, schema/type definitions, registry accessors, plural-subject strings (`parts select id ...`), and shared operation/subject headers (`first part where ...`) at registry roots and source accessors. The core owns an ordered AST, shared immutable prefixes, and bounded collection-free compilation caches. Execution snapshots parameters before reading the collection once, evaluates each entire stage before the next, and applies result operations after all stages finish. Equality and in-list membership use JavaScript strict equality without coercion; null and undefined are distinct supplied values, and an optional filter skips only for undefined. Numeric `>` requires finite numeric operands. Projection constructs own data properties and preserves source rows.
 
-Nested coalesce expressions, balanced expression parentheses, and argument/alias completion suggestions are implemented. And continuations now extend only the immediately preceding where stage, in full strings, fluent condition bodies, and callable refinements. Remaining grammar work includes trailing string terminals. Pipeline-first guides and initial compiler/completion measurements are now available. Inspector diagnostics now use a reusable filter/projection pipeline with coalesce. Named source predicates work in where stages before projection; selection removes their vocabulary because they receive original source rows. Sorting and grouping remain later phases. Original-source field types are checked statically; runtime compilation can validate the exact field vocabulary after projection without reading input rows or schema internals.
+Nested coalesce expressions, balanced expression parentheses, and argument/alias completion suggestions are implemented. And continuations now extend only the immediately preceding where stage, in full strings, fluent condition bodies, and callable refinements. Trailing first, any, none, and all terminals now close prepared strings while prefix queries retain their refinable behavior. Pipeline-first guides and initial compiler/completion measurements are now available. Inspector diagnostics now use a reusable filter/projection pipeline with coalesce. Named source predicates work in where stages before projection; selection removes their vocabulary because they receive original source rows. Sorting and grouping remain later phases. Original-source field types are checked statically; runtime compilation can validate the exact field vocabulary after projection without reading input rows or schema internals.
 
 ## Goal
 
@@ -22,7 +22,7 @@ SQL supplies familiar vocabulary for selection, aliases, comparisons, and expres
 
 ## Intended call site
 
-Field selection, aliases, literal and parameter projection, repeated where/select stages, namespaced options, fluent run, and prepared first/any/none terminals are implemented. Nested coalesce expressions are implemented. Examples using order by, group by, or and continuations describe planned syntax.
+Field selection, aliases, literal and parameter projection, repeated where/select stages, namespaced options, fluent run, and prepared first/any/none terminals are implemented. Nested coalesce expressions are implemented. Examples using order by or group by describe planned syntax.
 
 Pipeline syntax is a core query capability, not a builder-only feature. Direct bound calls, reusable definitions bound through `on`, registry source accessors, and prepared builders must share stage semantics, parameter checking, output inference, and completions. The builder adds reusable immutable composition; it does not unlock a separate projection language.
 
@@ -200,8 +200,9 @@ Initially execute stages in a simple, predictable order; preserve input order ex
 - Delivered: pipeline-first tutorial, stage model, parameters/predicates, reusable definitions, expression reference, narrowed types, registry and error guides. Compiler/completion baselines for 2/5/10/20 stages are recorded in query-performance.md; reproduce with pnpm bench:types. These are source-declaration editor measurements, not runtime throughput or a supported maximum length.
 - Delivered: and continuations preserve the preceding filter stage and immutable prefixes; conditions short-circuit per row while separate where stages remain eager. Literal/parameter narrowing, exact options, and current-field completions follow the same boundaries.
 - Delivered: typed scalar-field membership with in-list parameters, optional list skipping, dense scalar-array snapshots, and supplied-element result narrowing.
-- Next: settle trailing string terminals, then add sorting and grouping in subsequent increments.
-- Remaining grammar work: trailing string terminals. Prepared terminal methods already exist. Execution is eager; do not add short-circuiting that changes observable callback/error behavior.
+- Delivered: trailing first/any/none/all string terminals return execution-only prepared callables, preserve eager stage evaluation, and reject further stages or mixed prefix/trailing operations. Prefix operation strings retain refinable behavior.
+- Next: stable multi-key sorting, followed by grouping.
+- Prepared terminal methods and trailing string terminals are implemented. Execution is eager; do not add short-circuiting that changes observable callback/error behavior.
 - Later: stable multi-key sorting, then grouping resolved through select with count().
 
 ## Delivery sequence
@@ -232,4 +233,4 @@ Each increment is independently reviewable. Do not add the entire SQL expression
 
 ## Decisions still to settle
 
-The direction is agreed: ordered SQL-inspired stages without pipe separators, typed strings, fluent methods available immediately on query objects, repeated filtering/projection, grouping resolved through `select`, planned sorting and grouping phases, and external values separated by use. Implemented decisions: pipelines are the default with an explicit deprecated natural compatibility option; fluent execution uses run; projection values live under select and filter values under where; identifiers use double quotes and text literals use single quotes; equality follows strict JavaScript semantics; stages execute eagerly. Remaining decisions include trailing string terminals and whether a terminal all adds value. Before their respective phases, settle comparison rules, unresolved grouped-state execution, supported key types, equality, and empty/nullish behavior.
+The direction is agreed: ordered SQL-inspired stages without pipe separators, typed strings, fluent methods available immediately on query objects, repeated filtering/projection, grouping resolved through `select`, planned sorting and grouping phases, and external values separated by use. Implemented decisions: pipelines are the default with an explicit deprecated natural compatibility option; fluent execution uses run; projection values live under select and filter values under where; identifiers use double quotes and text literals use single quotes; equality follows strict JavaScript semantics; stages execute eagerly. Trailing string terminals include first, any, none, and all. Before their respective phases, settle comparison rules, unresolved grouped-state execution, supported key types, equality, and empty/nullish behavior.

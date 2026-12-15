@@ -78,9 +78,11 @@ const same = query('select id, title where id = $id', { where: { id: 1 } });
 const first = query.select('id, title').where('id = $id').first();
 const row = first({ where: { id: 1 } });
 //    ^?
+const trailing = query.build('select id, title where id = $id first');
+const sameRow = trailing.run({ where: { id: 1 } });
 ```
 
-String refinements append complete stages, using the same grammar as direct calls. The method names supply their keywords, so `.where('id = $id')` takes a condition body. `.build('first where ...')` also supports a prefix result operation. Trailing result words are not implemented. To extend the immediately preceding filter, use a refinement such as `query.build('where id > 0')('and id = $id')`. Use another where after a projection.
+String refinements append complete stages, using the same grammar as direct calls. The method names supply their keywords, so `.where('id = $id')` takes a condition body. `.build('first where ...')` also supports a prefix result operation. Trailing first, any, none, or all closes a pipeline and produces an execution-only prepared callable. Keep result words outside fluent stage bodies, and do not combine trailing terminals with prefix result operations. To extend the immediately preceding filter, use a refinement such as `query.build('where id > 0')('and id = $id')`. Use another where after a projection.
 
 Required options accumulate across stages even after their fields are dropped. Getters are read once per execution, and preparing a branch reads no data. Evaluation is eager across stages, including before result operations; do not use `first` to avoid a failing predicate on a later row.
 

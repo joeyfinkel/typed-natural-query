@@ -43,6 +43,10 @@ class PipelinePlan {
   ) {}
 
   append(expression: unknown) {
+    if (this.prefix?.parsed.terminal) {
+      syntax(expression, 'A terminal pipeline accepts execution arguments only.');
+    }
+
     if (typeof expression !== 'string') {
       syntax(expression, 'Expected a pipeline string.');
     }
@@ -53,6 +57,18 @@ class PipelinePlan {
     if (!prefix) {
       let parsed = parsePipeline(expression, this.prefix?.parsed.fields, this.context.extras, this.prefix?.parsed.stages.at(-1));
       let parent = this.prefix;
+
+      if (parsed.terminal) {
+        let previous = this.prefix;
+
+        while (previous) {
+          if (previous.parsed.operation !== undefined) {
+            syntax(expression, 'Choose a prefix result operation or a trailing terminal, not both.');
+          }
+
+          previous = previous.parent;
+        }
+      }
 
       if (parsed.continuation && this.prefix) {
         parsed = Object.freeze({
@@ -117,7 +133,9 @@ class PipelineBinding {
     const [collection, ...rest] = args;
     const parameters = this.bound ? args : rest;
     const source = this.bound ? this.source : collection;
-    const expression = [this.plan.prefix?.expression, operation === 'all' ? undefined : operation].filter(Boolean).join(' ');
+    const expression = [this.plan.prefix?.expression, operation === this.plan.operation() ? undefined : operation]
+      .filter(Boolean)
+      .join(' ');
 
     return this.observer.execute(
       expression,
@@ -167,7 +185,21 @@ class PipelineBinding {
       .map((stage) => JSON.stringify(stage).slice(0, 2000));
   }
 
-  adapt(direct = false) {
+  adapt(direct = false): (...args: unknown[]) => unknown {
+    if (this.plan.prefix?.parsed.terminal) {
+      const execute = (...args: unknown[]) => {
+        if (typeof args[0] === 'string') {
+          syntax(args[0], 'A terminal pipeline accepts execution arguments only.');
+        }
+
+        return this.execute(args);
+      };
+
+      Object.defineProperty(execute, 'run', { value: execute });
+
+      return Object.freeze(execute);
+    }
+
     const callable = (...args: unknown[]) => {
       if (direct) {
         const [expression, ...options] = args;
@@ -220,7 +252,7 @@ class PipelineBinding {
     const text = `${keyword} ${body}`;
     const parsed = parsePipeline(text, this.plan.prefix?.parsed.fields, this.plan.context.extras);
 
-    if (parsed.stages.length !== 1) {
+    if (parsed.stages.length !== 1 || parsed.terminal) {
       syntax(text, 'A fluent method accepts one stage body.');
     }
 

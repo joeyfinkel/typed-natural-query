@@ -416,7 +416,7 @@ type State<
 };
 type History<S extends State<unknown>, Step> = {
   history: S extends { history: infer Steps extends unknown[] } ? [...Steps, Step] : [S['row'], Step];
-};
+} & Pick<S, Extract<keyof S, 'prefixed'>>;
 
 type Select<S extends State<unknown>, Text extends string> = State<
   Projection<S['row'], Text>,
@@ -515,15 +515,27 @@ type WithOperation<S extends State<unknown>, ResultOperation extends Operation> 
   ResultOperation,
   S['extras']
 > &
-  Pick<S, Extract<keyof S, 'history'>>;
+  Pick<S, Extract<keyof S, 'history' | 'prefixed'>>;
+
+type Finish<S extends State<unknown>, ResultOperation extends Operation> = S extends { prefixed: true }
+  ? never
+  : WithOperation<S, ResultOperation> & { terminal: true };
 type ParseTokens<S extends State<unknown>, Tokens extends string[]> = Tokens extends [
   infer Head extends Operation,
   ...infer Body extends string[],
 ]
   ? Body extends []
-    ? WithOperation<S, Head>
-    : Scan<WithOperation<S, Head>, Body>
-  : Scan<S, Tokens>;
+    ? S extends { history: unknown[] }
+      ? Finish<S, Head>
+      : WithOperation<S, Head> & { prefixed: true }
+    : Body extends [...string[], Operation]
+      ? never
+      : Scan<WithOperation<S, Head> & { prefixed: true }, Body>
+  : Tokens extends [...infer Body extends string[], infer Last extends Operation]
+    ? Scan<S, Body> extends infer Next extends State<unknown>
+      ? Finish<Next, Last>
+      : never
+    : Scan<S, Tokens>;
 type Parse<S extends State<unknown>, Text extends string> =
   Single<Text> extends true
     ? [Lex<Text>] extends [never]
@@ -542,6 +554,14 @@ type StageHints<S extends State<unknown>, Tokens extends string[]> = Tokens exte
         : never
       : 'select' | 'where' | (S extends { filtering: true } ? 'and' : never);
 
+type TerminalHints<S extends State<unknown>, Tokens extends string[]> = S extends { prefixed: true }
+  ? never
+  : Tokens extends [...infer Previous extends string[], infer Last extends string]
+    ? [Stage<S, Join<Previous>>] extends [never]
+      ? never
+      : `${Join<Previous>} ${Extract<Operation, `${Last}${string}`>}`
+    : never;
+
 /** Walk completed stages before offering suggestions against the vocabulary at the cursor. */
 type PipelineHints<
   S extends State<unknown>,
@@ -558,9 +578,10 @@ type PipelineHints<
     : PipelineHints<S, Rest, [...Current, Head], Prefix>
   :
       | `${Prefix}${StageHints<S, Current>}`
+      | `${Prefix}${TerminalHints<S, Current>}`
       | ([Stage<S, Join<Current>>] extends [never]
           ? never
-          : `${Prefix}${Join<Current>} ${'select' | 'where' | (Stage<S, Join<Current>> extends { filtering: true } ? 'and' : never)}`);
+          : `${Prefix}${Join<Current>} ${'select' | 'where' | (Stage<S, Join<Current>> extends { filtering: true } ? 'and' : never) | (S extends { prefixed: true } ? never : Operation)}`);
 
 interface Subject {
   name: string;
@@ -591,9 +612,9 @@ type SourceHints<S extends State<unknown>, Tokens extends string[], Named extend
 ]
   ? Rest extends [infer Name extends string, ...infer Body extends string[]]
     ? Name extends SubjectName<Named, Head>
-      ? `${Head} ${Name} ${PipelineHints<S, Body>}`
-      : `${Head} ${PipelineHints<S, Rest>}`
-    : `${Head} ${PipelineHints<S, Rest>}`
+      ? `${Head} ${Name} ${PipelineHints<S & { prefixed: true }, Body>}`
+      : `${Head} ${PipelineHints<S & { prefixed: true }, Rest>}`
+    : `${Head} ${PipelineHints<S & { prefixed: true }, Rest>}`
   : Tokens extends [infer Name extends string, ...infer Rest extends string[]]
     ? Name extends Named['plural']
       ? `${Name} ${PipelineHints<S, Rest>}`
@@ -692,6 +713,10 @@ type Terminal<Input, S extends State<unknown>, Bound extends boolean, Operation,
 > &
   Runner<Input, S, Bound, Operation, BoundSource>;
 
+type Prepared<Input, S extends State<unknown>, Bound extends boolean, Source> = S extends { terminal: true }
+  ? Terminal<Input, S, Bound, S['operation'], Source>
+  : Pipeline<Input, S, Bound, Source>;
+
 export interface Pipeline<
   Input,
   S extends State<unknown> = State<Input, object, object, false, 'all', never>,
@@ -699,8 +724,8 @@ export interface Pipeline<
   BoundSource = readonly Input[],
 > extends Runner<Input, S, Bound, S['operation'], BoundSource>,
     Execute<Input, S, Bound, S['operation'], BoundSource> {
-  <const Text extends string>(text: CheckedText<S, Text>): Pipeline<Input, Parse<S, Text>, Bound, BoundSource>;
-  build<const Text extends string>(text: CheckedText<S, Text>): Pipeline<Input, Parse<S, Text>, Bound, BoundSource>;
+  <const Text extends string>(text: CheckedText<S, Text>): Prepared<Input, Parse<S, Text>, Bound, BoundSource>;
+  build<const Text extends string>(text: CheckedText<S, Text>): Prepared<Input, Parse<S, Text>, Bound, BoundSource>;
   select<const Text extends string>(text: CheckedSelection<S['row'], Text>): Pipeline<Input, Select<S, Text>, Bound, BoundSource>;
   where<const Text extends string>(text: CheckedWhere<S, Text>): Pipeline<Input, Where<S, Text>, Bound, BoundSource>;
   on<const Source extends readonly Input[] | (() => readonly Input[])>(source: Source): BoundPipeline<Input, S, Source>;
@@ -729,7 +754,7 @@ export interface BoundPipeline<
     text: CheckedSourceText<S, Text, Named>,
     ...options: MissingOptions<Scoped<S, Text, Named>>
   ): Result<Scoped<S, Text, Named>['operation'], Scoped<S, Text, Named>, BoundSource, object>;
-  build<const Text extends string>(text: CheckedSourceText<S, Text, Named>): Pipeline<Input, Scoped<S, Text, Named>, true, BoundSource>;
+  build<const Text extends string>(text: CheckedSourceText<S, Text, Named>): Prepared<Input, Scoped<S, Text, Named>, true, BoundSource>;
 }
 type MissingOptions<S extends State<unknown>> = [S] extends [never] ? [] : object extends Options<S, object> ? [] : [options: never];
 
@@ -765,11 +790,17 @@ type RegistrySources<Definitions> = {
 type RegistrySubject<Definitions, Name extends string> = {
   [Key in Extract<keyof Definitions, string>]: Plural<Definitions[Key], Key> extends Name ? { name: Key; plural: Name } : never;
 }[Extract<keyof Definitions, string>];
-type FindHeader<Definitions, Name extends string, Body extends string[], ResultOperation extends Operation> = {
+type FindHeader<
+  Definitions,
+  Name extends string,
+  Body extends string[],
+  ResultOperation extends Operation,
+  Prefixed extends boolean = true,
+> = {
   [Key in Extract<keyof Definitions, string>]: Name extends (ResultOperation extends 'first' ? Key : Plural<Definitions[Key], Key>)
     ? {
         source: SourceOf<Definitions[Key]>;
-        body: Join<[ResultOperation, ...Body]>;
+        body: Join<Prefixed extends true ? [ResultOperation, ...Body] : Body extends [] ? ['all'] : Body>;
         extras: NamedPredicates<Definitions[Key]>;
       }
     : never;
@@ -778,7 +809,7 @@ type Header<Definitions, Text extends string> =
   Lex<Text> extends [infer Head extends Operation, infer Name extends string, ...infer Body extends string[]]
     ? FindHeader<Definitions, Name, Body, Head>
     : Lex<Text> extends [infer Name extends string, ...infer Body extends string[]]
-      ? FindHeader<Definitions, Name, Body, 'all'>
+      ? FindHeader<Definitions, Name, Body, 'all', false>
       : never;
 type RegistryState<Definitions, Text extends string> =
   Header<Definitions, Text> extends infer Found extends {
@@ -795,7 +826,7 @@ type RegistryHintsFor<Definitions, Tokens extends string[], ResultOperation exte
       : Plural<Definitions[Key], Key>
   ) extends infer Name extends string
     ? Tokens extends [Name, ...infer Body extends string[]]
-      ? `${Prefix}${Name} ${PipelineHints<State<CollectionItem<SourceOf<Definitions[Key]>>, object, object, false, 'all', NamedPredicates<Definitions[Key]>>, Body>}`
+      ? `${Prefix}${Name} ${PipelineHints<State<CollectionItem<SourceOf<Definitions[Key]>>, object, object, false, 'all', NamedPredicates<Definitions[Key]>> & (Prefix extends '' ? object : { prefixed: true }), Body>}`
       : `${Prefix}${Name}`
     : never;
 }[Extract<keyof Definitions, string>];

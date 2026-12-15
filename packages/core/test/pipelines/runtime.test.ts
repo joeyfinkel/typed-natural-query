@@ -27,6 +27,64 @@ const items: Part[] = [
 const definition = defineQuery<Part>()();
 const expression = 'select id, kind, archived as hidden where hidden = $hidden select id, kind';
 
+it('executes trailing string terminals with the same shape and options as prepared methods', () => {
+  const query = createQuery({ collection: items });
+  const options = { where: { minimum: 1 } };
+  const text = 'where id > $minimum select id';
+
+  expect(query(`${text} first`, options)).toEqual({ id: 2 });
+  expect(query(`${text} any`, options)).toBe(true);
+  expect(query(`${text} none`, options)).toBe(false);
+  expect(query(`${text} all`, options)).toEqual([{ id: 2 }, { id: 3 }]);
+  expect(query.build(`${text} first`).run(options)).toEqual(query.build(text).first().run(options));
+  expect(query.where('id > $minimum')('select id first').run(options)).toEqual({ id: 2 });
+  expect(query.select('id')('first').run()).toEqual({ id: 1 });
+  expect(definition.build('select id first').run(items)).toEqual({ id: 1 });
+  expect(definition.build('first where id > 0')('where id = 2').run(items)).toBe(items[1]);
+  const registry = createQuery({ sources: { part: items } });
+
+  expect(registry('parts select id first')).toEqual({ id: 1 });
+  expect(registry.parts('parts select id first')).toEqual({ id: 1 });
+  const terminal = query.build('select id first');
+
+  expect(Object.hasOwn(terminal, 'select')).toBe(false);
+  expect(() => Reflect.apply(terminal, undefined, ['where id = 1'])).toThrow(QuerySyntaxError);
+
+  for (const invalid of ['select id first where id = 1', 'first select id first', 'select id first none']) {
+    expect(() => Reflect.apply(query, undefined, [invalid])).toThrow(QuerySyntaxError);
+  }
+
+  expect(() => Reflect.apply(query.build('first where id > 0'), undefined, ['select id none'])).toThrow(QuerySyntaxError);
+  expect(() => Reflect.apply(query.select, undefined, ['id first'])).toThrow(QuerySyntaxError);
+  expect(() => Reflect.apply(query.where, undefined, ['id > 0 first'])).toThrow(QuerySyntaxError);
+  const empty = createQuery({ collection: [] as Part[] });
+
+  expect(empty('select id first')).toBeUndefined();
+  expect(empty('select id any')).toBe(false);
+  expect(empty('select id none')).toBe(true);
+  expect(query.build('where id > $id? select id first').run(undefined)).toEqual({ id: 1 });
+  const failing = createQuery({
+    collection: items,
+    extras: {
+      valid: (part) => {
+        if (part.id === 2) {
+          throw new Error('Later row failed');
+        }
+
+        return true;
+      },
+    },
+  });
+
+  expect(() => failing('where valid select id first')).toThrow(QueryEvaluationError);
+  const store = createQueryDevtools({ enabled: true });
+  const observed = store.run(() => createQuery({ collection: items }).build('select id first'));
+
+  observed.run();
+  expect(store.getSnapshot().executions[0]?.expression).toBe('select id first');
+  store.dispose();
+});
+
 it('filters scalar fields against typed membership lists across query forms', () => {
   const query = createQuery({ collection: items });
   const options = { where: { kinds: ['web'] as const } };

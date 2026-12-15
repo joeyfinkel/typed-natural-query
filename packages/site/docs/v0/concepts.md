@@ -28,7 +28,7 @@ Preparing a branch does not read a collection getter or invoke predicates. Execu
 | `any`                       | Whether any output rows remain    |
 | `none`                      | Whether no output rows remain     |
 
-Prefix operations work in strings, such as `first where price > 100 select name`. Prepared terminal methods return execution-only callables: `.select('name').first().run()` executes a bound query. Trailing string terminals are not supported.
+Prefix operations work in strings, such as `first where price > 100 select name`. Prepared terminal methods return execution-only callables: `.select('name').first().run()` executes a bound query. Alternatively, put first, any, none, or all after the final stage, such as select name first. A trailing terminal closes a prepared pipeline: only execution arguments are accepted afterward. Prefix queries remain refinable for compatibility; do not combine a prefix result operation with a trailing terminal.
 
 An `and` continues the immediately preceding where stage. Within that stage, conditions run left to right for each row and stop at the first false condition. Two separate where stages each finish for all surviving rows before the next begins. A continuation after projection or before a filter is rejected.
 

@@ -79,6 +79,7 @@ const projectedRows: {id: number}[] = createQuery({ collection: parts })('select
 const coalesced: {label: 'app'}[] = createQuery({ collection: parts })('select coalesce(null, $label) as label', {select: {label: 'app'}});
 const conjunction: {id: number}[] = createQuery({ collection: parts }).where('id > 0')('and archived = false').select('id').run();
 const membership: {kind: 'web'}[] = createQuery({ collection: parts })('where kind in $kinds select kind', {where: {kinds: ['web']}});
+const trailing: {id: number} | undefined = createQuery({ collection: parts }).build('select id first').run();
 const pipelineRegistry = createQuery({ sources: {part: parts} });
 const registeredProjection: {id: number}[] = pipelineRegistry('parts select id');
 const registeredFirst: Part | undefined = pipelineRegistry('first part where id > $id', {where: {id: 0}});
@@ -151,6 +152,7 @@ assert.deepEqual(pipeline('select id, archived as hidden where hidden = false se
 assert.deepEqual(pipeline('select coalesce(null, coalesce(undefined, $label)) as label', {select: {label: 'app'}}), [{label: 'app'}]);
 assert.deepEqual(pipeline.where('id > 0')('and archived = false').select('id').run(), [{id: 1}]);
 assert.deepEqual(pipeline('where id in $ids select id', {where: {ids: [1]}}), [{id: 1}]);
+assert.deepEqual(pipeline.build('select id first').run(), {id: 1});
 assert.deepEqual(pipeline.select('id, $label as label').where('label = $expected')({select: {label: 'app'}, where: {expected: 'app'}}), [{id: 1, label: 'app'}]);
 assert.deepEqual(createQuery({ sources: {part: parts} })('parts select id'), [{id: 1}]);
 const registry = createQuery({sources: {part: parts}});

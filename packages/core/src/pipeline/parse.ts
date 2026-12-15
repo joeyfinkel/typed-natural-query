@@ -21,6 +21,7 @@ export type Stage =
 export type Operation = 'all' | 'first' | 'any' | 'none';
 
 export interface ParsedPipeline {
+  readonly terminal?: boolean;
   readonly continuation?: boolean;
   readonly stages: readonly Stage[];
   readonly fields: ReadonlySet<string> | undefined;
@@ -210,12 +211,31 @@ export function parsePipeline(
   let fields = incoming;
   let index = 0;
   const first = tokens[0];
-  const operation =
+  const prefixOperation: Operation | undefined =
     first && !first.quoted && (first.text === 'all' || first.text === 'first' || first.text === 'any' || first.text === 'none')
       ? first.text
       : undefined;
 
-  if (operation) {
+  let operation: Operation | undefined = prefixOperation;
+  let terminal = false;
+  const last = tokens.at(-1);
+
+  if (
+    last &&
+    !last.quoted &&
+    (last.text === 'all' || last.text === 'first' || last.text === 'any' || last.text === 'none') &&
+    (tokens.length > 1 || previous)
+  ) {
+    if (prefixOperation && tokens.length > 1) {
+      syntax(expression, 'Choose a prefix result operation or a trailing terminal, not both.', last.position);
+    }
+
+    terminal = true;
+    operation = last.text;
+    tokens.pop();
+  }
+
+  if (prefixOperation && tokens.length > 0) {
     index++;
   }
 
@@ -287,5 +307,5 @@ export function parsePipeline(
     syntax(expression, 'Expected at least one pipeline stage.');
   }
 
-  return Object.freeze({ stages: Object.freeze(stages), fields, operation, continuation });
+  return Object.freeze({ stages: Object.freeze(stages), fields, operation, continuation, terminal });
 }
