@@ -64,7 +64,7 @@ import { createQuery } from 'typed-natural-query';
 import { createQueryDevtools } from 'typed-natural-query/devtools';
 
 const store = createQueryDevtools();
-const query = store.run(() => createQuery([{ id: 1 }]));
+const query = store.run(() => createQuery({ collection: [{ id: 1 }] }));
 query('first');
 const snapshot = store.getSnapshot();
 store.dispose();

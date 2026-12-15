@@ -10,8 +10,8 @@ it('preserves explicit capture settings when the inspector is imported after boo
 
   try {
     await import('../src/index.js');
-    createQuery([{ secret: 'private value' }])('first');
-    createQuery([{ secret: 'another private value' }])('all');
+    createQuery({ collection: [{ secret: 'private value' }] })('first');
+    createQuery({ collection: [{ secret: 'another private value' }] })('all');
 
     expect(enableQueryDevtools()).toBe(store);
     expect(store.getSnapshot().queries).toHaveLength(2);
@@ -34,7 +34,7 @@ it('omits value previews with custom bootstrap capture settings', async () => {
   try {
     const { QueryDevtools } = await import('../src/index.js');
     QueryDevtools({ enabled: false });
-    createQuery([{ secret: 'private value' }])('first');
+    createQuery({ collection: [{ secret: 'private value' }] })('first');
     const execution = store.getSnapshot().executions[0];
 
     expect(execution?.status).toBe('success');

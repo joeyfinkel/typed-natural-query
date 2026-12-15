@@ -25,7 +25,7 @@ it('keeps application children intact during server rendering', () => {
 it('renders query identities and bounded execution previews as escaped text', () => {
   const store = createQueryDevtools();
 
-  store.run(() => createQuery([{ label: '<script>bad()</script>' }])('all'));
+  store.run(() => createQuery({ collection: [{ label: '<script>bad()</script>' }] })('all'));
   const html = renderToStaticMarkup(<Queries snapshot={store.getSnapshot()} />);
 
   expect(html).toContain('all');
@@ -40,7 +40,7 @@ it('filters diagnostics with the library without recording inspector queries', (
   const store = createQueryDevtools({ enabled: true });
 
   store.run(() => {
-    const query = createQuery([{ id: 1 }]);
+    const query = createQuery({ collection: [{ id: 1 }] });
     query('all');
     expect(() => Reflect.apply(query, undefined, ['invalid'])).toThrow();
   });
