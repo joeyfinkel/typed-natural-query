@@ -22,7 +22,7 @@ export const queryTabs: readonly DevtoolsTab<QueryDevtoolsSnapshot>[] = [
   createDiagnosticsTab({
     select: (snapshot: QueryDevtoolsSnapshot) =>
       inspectorQueries
-        .run(() => createQuery(snapshot.executions)('where status is error'))
+        .run(() => createQuery({ collection: snapshot.executions, grammar: 'natural' })('where status is error'))
         .map((entry) => ({ kind: 'query', at: entry.at, title: entry.expression, detail: entry.error ?? 'Value capture disabled' })),
   }),
 ];

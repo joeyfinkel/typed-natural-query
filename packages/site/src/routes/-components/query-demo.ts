@@ -15,7 +15,7 @@ export const products: Product[] = [
   { id: 3, name: 'Pocket earbuds', category: 'audio', price: 79, stock: 0, symbol: '◌' },
   { id: 4, name: 'Desk lamp', category: 'desk', price: 49, stock: 5, symbol: '⌁' },
 ];
-const query = createQuery(products, { extras: { inStock: (product) => product.stock > 0 } });
+const query = createQuery({ collection: products, extras: { inStock: (product) => product.stock > 0 }, grammar: 'natural' });
 
 export const stages = [
   {

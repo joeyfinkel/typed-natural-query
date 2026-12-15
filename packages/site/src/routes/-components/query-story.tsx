@@ -122,7 +122,7 @@ export function QueryStory() {
             <pre>
               <code>
                 <span className="demo-setup">
-                  {'const query = createQuery(products, {\n  extras: { inStock: (p) => p.stock > 0 }\n});\n\n'}
+                  {"const query = createQuery({ collection: products, extras: { inStock: (p) => p.stock > 0 }, grammar: 'natural' });\n\n"}
                 </span>
                 <span className="green">{stage.code}</span>
               </code>
