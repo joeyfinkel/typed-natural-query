@@ -1,6 +1,7 @@
 import { identifier, syntax, tokenize, type Token } from './tokenize.js';
 
 export type Value =
+  | { readonly kind: 'coalesce'; readonly values: readonly Value[]; readonly position: number }
   | { readonly kind: 'field'; readonly name: string; readonly position: number }
   | { readonly kind: 'literal'; readonly value: string | number | boolean | null | undefined; readonly position: number }
   | { readonly kind: 'parameter'; readonly name: string; readonly optional: boolean; readonly position: number };
@@ -11,7 +12,7 @@ export type Stage =
       readonly kind: 'where';
       readonly field: string;
       readonly operator: '=' | '>';
-      readonly value: Exclude<Value, { kind: 'field' }>;
+      readonly value: Extract<Value, { kind: 'literal' | 'parameter' }>;
       readonly position: number;
     };
 export type Operation = 'all' | 'first' | 'any' | 'none';
@@ -62,6 +63,69 @@ function checkField(name: string, fields: ReadonlySet<string> | undefined, expre
   }
 }
 
+function projectionValue(tokens: Token[], expression: string, fields: ReadonlySet<string> | undefined): Value {
+  if (tokens[0]?.text === 'coalesce' && !tokens[0].quoted && tokens[1]?.text === '(') {
+    if (tokens.at(-1)?.text !== ')') {
+      syntax(expression, 'Expected a closing parenthesis.', tokens.at(-1)?.position ?? expression.length);
+    }
+
+    const values = splitExpressions(tokens.slice(2, -1), expression).map((entry) => projectionValue(entry, expression, fields));
+
+    if (values.length < 2) {
+      syntax(expression, 'coalesce requires at least two arguments.', tokens[0].position);
+    }
+
+    return Object.freeze({ kind: 'coalesce', values: Object.freeze(values), position: tokens[0].position });
+  }
+
+  if (tokens.length !== 1) {
+    syntax(expression, 'Expected a field, scalar, parameter, or coalesce expression.', tokens[0]?.position ?? expression.length);
+  }
+
+  const selected = value(tokens[0], expression);
+
+  if (selected.kind === 'field') {
+    checkField(selected.name, fields, expression, selected.position);
+  } else if (selected.kind === 'parameter' && selected.optional) {
+    syntax(expression, 'Projection parameters cannot be optional.', selected.position);
+  }
+
+  return selected;
+}
+
+function splitExpressions(tokens: Token[], expression: string) {
+  const entries: Token[][] = [];
+  let depth = 0;
+  let start = 0;
+
+  for (let index = 0; index <= tokens.length; index++) {
+    const token = tokens[index];
+
+    if (token && !token.quoted) {
+      if (token.text === '(') {
+        depth++;
+      } else if (token.text === ')') {
+        depth--;
+      }
+    }
+
+    if (depth < 0) {
+      syntax(expression, 'Unexpected closing parenthesis.', token?.position);
+    }
+
+    if (index === tokens.length || (depth === 0 && token?.text === ',' && !token.quoted)) {
+      if (depth !== 0) {
+        syntax(expression, 'Expected a closing parenthesis.', tokens.at(-1)?.position);
+      }
+
+      entries.push(tokens.slice(start, index));
+      start = index + 1;
+    }
+  }
+
+  return entries;
+}
+
 function parseStage(
   kind: string,
   tokens: Token[],
@@ -81,7 +145,7 @@ function parseStage(
     const operator = tokens[1]?.text;
     const right = value(tokens[2], expression);
 
-    if (tokens.length !== 3 || (operator !== '=' && operator !== '>') || right.kind === 'field') {
+    if (tokens.length !== 3 || (operator !== '=' && operator !== '>') || (right.kind !== 'literal' && right.kind !== 'parameter')) {
       syntax(expression, 'Expected a field, = or >, and a parameter or scalar literal.', tokens[1]?.position ?? expression.length);
     }
 
@@ -96,29 +160,15 @@ function parseStage(
 
   const selections: { readonly name: string; readonly value: Value }[] = [];
   const names = new Set<string>();
-  let start = 0;
 
-  for (let index = 0; index <= tokens.length; index++) {
-    if (index !== tokens.length && (tokens[index]?.quoted || tokens[index]?.text !== ',')) {
-      continue;
-    }
-
-    const entry = tokens.slice(start, index);
-    const selected = value(entry[0], expression);
-    const alias = entry[1];
-    const name = entry.length === 1 && selected.kind === 'field' ? selected.name : identifier(entry[2], expression);
-
-    if ((entry.length !== 1 && entry.length !== 3) || (entry.length === 3 && (alias?.quoted || alias?.text !== 'as'))) {
-      syntax(expression, 'Expected a selected field or expression with an as alias.', entry[0]?.position ?? expression.length);
-    }
-
-    if (selected.kind === 'parameter' && (selected.optional || entry.length !== 3)) {
-      syntax(expression, 'Projection parameters require an alias and cannot be optional.', selected.position);
-    }
-
-    if (selected.kind === 'field') {
-      checkField(selected.name, fields, expression, selected.position);
-    }
+  for (const entry of splitExpressions(tokens, expression)) {
+    const hasAlias = entry.at(-2)?.text === 'as' && !entry.at(-2)?.quoted;
+    const selected = projectionValue(hasAlias ? entry.slice(0, -2) : entry, expression, fields);
+    const name = hasAlias
+      ? identifier(entry.at(-1), expression)
+      : selected.kind === 'field'
+        ? selected.name
+        : syntax(expression, 'Projection expressions require an alias.', entry[0]?.position);
 
     if (names.has(name)) {
       syntax(expression, `Duplicate output name "${name}".`, entry[2]?.position ?? entry[0]?.position ?? 0);
@@ -126,7 +176,6 @@ function parseStage(
 
     names.add(name);
     selections.push(Object.freeze({ name, value: selected }));
-    start = index + 1;
   }
 
   return Object.freeze({ kind: 'select', fields: Object.freeze(selections) });

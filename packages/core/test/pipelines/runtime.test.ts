@@ -27,6 +27,72 @@ const items: Part[] = [
 const definition = defineQuery<Part>()();
 const expression = 'select id, kind, archived as hidden where hidden = $hidden select id, kind';
 
+it('evaluates nested coalesce lazily and preserves falsy values and projected aliases', () => {
+  const rows: { value: string | number | boolean | null | undefined }[] = [
+    { value: null },
+    { value: undefined },
+    { value: '' },
+    { value: 0 },
+    { value: false },
+  ];
+  const query = createQuery({ collection: rows });
+  const expected = [{ label: 'fallback' }, { label: 'fallback' }, { label: '' }, { label: 0 }, { label: false }];
+  
+  expect(query('select coalesce(value, coalesce(null, $fallback)) as label', { select: { fallback: 'fallback' } })).toEqual(expected);
+  expect(query.select('coalesce(value, $fallback) as label').run({ select: { fallback: 'fallback' } })).toEqual(expected);
+  expect(
+    query("select coalesce(value, 'fallback') as label where label = $label select label as title", { where: { label: 'fallback' } }),
+  ).toEqual([{ title: 'fallback' }, { title: 'fallback' }]);
+  expect(query('select coalesce(null, undefined) as value')).toEqual(rows.map(() => ({ value: undefined })));
+  const lazy = createQuery({
+    collection: [
+      {
+        value: 'present',
+        get fallback(): string {
+          throw new Error('must not read');
+        },
+      },
+    ],
+  });
+
+  expect(lazy('select coalesce(value, fallback) as value')).toEqual([{ value: 'present' }]);
+
+  for (const expression of [
+    'select coalesce(value) as x',
+    'select coalesce(value, ) as x',
+    'select coalesce(value, null as x',
+    'select unknown(value, null) as x',
+    'select coalesce(value, $x?) as x',
+  ]) {
+    expect(() => Reflect.apply(query, undefined, [expression])).toThrow(QuerySyntaxError);
+  }
+});
+
+it('shares coalesce across reusable definitions and registry entry points', () => {
+  const rows: { name: string | null }[] = [{ name: null }, { name: 'Ada' }];
+  const registry = createQuery({ sources: { person: { collection: rows, plural: 'people' } } });
+  const definition = defineQuery<{ name: string | null }>()();
+  const options = { select: { fallback: 'Unknown' } };
+  const expected = [{ title: 'Unknown' }, { title: 'Ada' }];
+
+  expect(registry('people select coalesce(name, $fallback) as title', options)).toEqual(expected);
+  expect(registry.people.select('coalesce(name, $fallback) as title').run(options)).toEqual(expected);
+  expect(definition.select('coalesce(name, $fallback) as title').on(rows).run(options)).toEqual(expected);
+  expect(createQuery({ collection: [{ where: null }] })('select coalesce("where", \'select, )\') as title')).toEqual([
+    { title: 'select, )' },
+  ]);
+  const empty = createQuery({ collection: [] as { name: string | null }[] });
+
+  expect(() => Reflect.apply(empty, undefined, ['select coalesce(name, $fallback) as title'])).toThrow(QueryParameterError);
+  expect(() => Reflect.apply(empty.select('name'), undefined, ['select coalesce(missing, null) as title'])).toThrow(QuerySyntaxError);
+});
+
+it('keeps fluent stage bodies independent of other source aliases', () => {
+  const query = createQuery({ sources: { part: items, other: { collection: items, plural: 'select' } } });
+
+  expect(query.parts.select('id').run()).toEqual(items.map(({ id }) => ({ id })));
+});
+
 it('accepts forwarded undefined options only when execution values are optional', () => {
   const query = createQuery({ collection: items });
   const optional = query.where('id = $id?');

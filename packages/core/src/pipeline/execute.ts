@@ -1,6 +1,6 @@
 import { QueryEvaluationError, QueryParameterError } from '../errors.js';
 
-import type { Operation, Stage } from './parse.js';
+import type { Operation, Stage, Value } from './parse.js';
 
 type Namespace = 'select' | 'where';
 interface Requirement {
@@ -33,8 +33,8 @@ function requirements(stages: readonly Stage[]) {
         const origin =
           field.value.kind === 'parameter' ? field.value.name : field.value.kind === 'field' ? origins.get(field.value.name) : undefined;
 
-        if (field.value.kind === 'parameter') {
-          add('select', field.value.name, true);
+        for (const name of projectionParameters(field.value)) {
+          add('select', name, true);
         }
 
         if (origin !== undefined) {
@@ -57,6 +57,28 @@ function requirements(stages: readonly Stage[]) {
   }
 
   return result;
+}
+
+function projectionParameters(value: Value): string[] {
+  return value.kind === 'parameter' ? [value.name] : value.kind === 'coalesce' ? value.values.flatMap(projectionParameters) : [];
+}
+
+function evaluate(value: Value, row: object, parameters: ReadonlyMap<string, unknown>): unknown {
+  if (value.kind === 'coalesce') {
+    let result: unknown;
+
+    for (const argument of value.values) {
+      result = evaluate(argument, row, parameters);
+
+      if (result !== null && result !== undefined) {
+        return result;
+      }
+    }
+
+    return result;
+  }
+
+  return value.kind === 'parameter' ? parameters.get(value.name) : value.kind === 'literal' ? value.value : Reflect.get(row, value.name);
 }
 
 /** Validate and snapshot only referenced own values, once per execution. */
@@ -179,12 +201,7 @@ export function executePipeline(
           const output: Record<string, unknown> = {};
 
           for (const field of stage.fields) {
-            const value =
-              field.value.kind === 'parameter'
-                ? values.select.get(field.value.name)
-                : field.value.kind === 'literal'
-                  ? field.value.value
-                  : Reflect.get(row, field.value.name);
+            const value = evaluate(field.value, row, values.select);
             Object.defineProperty(output, field.name, { value, enumerable: true, writable: true, configurable: true });
           }
 

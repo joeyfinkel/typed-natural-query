@@ -45,7 +45,7 @@ export type Lex<
           : Lex<Tail, Tokens, `${Word}${Head}`, Quoted>
       : Head extends Space
         ? Lex<Tail, Push<Tokens, Word>>
-        : Head extends ',' | '=' | '>'
+        : Head extends ',' | '=' | '>' | '(' | ')'
           ? Lex<Tail, [...Push<Tokens, Word>, Head]>
           : Head extends '"' | "'"
             ? Word extends ''

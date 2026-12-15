@@ -83,12 +83,12 @@ export function tokenize(expression: string): Token[] {
       continue;
     }
 
-    if (head === ',' || head === '=' || head === '>') {
+    if (head === ',' || head === '=' || head === '>' || head === '(' || head === ')') {
       tokens.push(Object.freeze({ text: head, value: head, quoted: false, position }));
       continue;
     }
 
-    while (index < expression.length && !/[\s,=>"']/.test(expression[index] ?? '')) {
+    while (index < expression.length && !/[\s,=>()"']/.test(expression[index] ?? '')) {
       index++;
     }
 

@@ -10,6 +10,104 @@ const items = [{ id: 1, kind: 'web' as const, archived: false }];
 const projected = query.select('id, $label as label');
 `;
 
+it('infers nested coalesce values and exact dependent projection parameters', () => {
+  const text = `import { createQuery } from '../src/index.js';
+const query = createQuery({ collection: [] as { name: string | null; count: number | undefined }[] });
+const rows: { title: string }[] = query('select coalesce(name, $fallback) as title', { select: { fallback: 'missing' } });
+const nested: { value: number }[] = query.select('coalesce(count, coalesce(null, $fallback)) as value').run({ select: { fallback: 0 } });
+const nullish: { value: undefined }[] = query('select coalesce(null, undefined) as value');
+const prepared = query.select('coalesce(name, $fallback) as label').where('label = $expected');
+const filtered: { label: string }[] = prepared.run({ select: { fallback: 'missing' }, where: { expected: 'missing' } });
+const numeric = query.select('coalesce(count, $fallback) as value').where('value > $minimum');
+const numbers: { value: number }[] = numeric.run({ select: { fallback: 0 }, where: { minimum: 1 } });
+// @ts-expect-error Numeric downstream filters constrain the fallback parameter.
+numeric.run({ select: { fallback: 'wrong' }, where: { minimum: 1 } });
+const literal: { label: 'missing' }[] = prepared.run({ select: { fallback: 'missing' }, where: { expected: 'missing' } });
+const literalFilter = query.select('coalesce(name, $fallback) as label').where("label = 'app'");
+literalFilter.run({ select: { fallback: 'app' } });
+// @ts-expect-error Literal comparisons constrain a referenced fallback.
+literalFilter.run({ select: { fallback: false } });
+// @ts-expect-error The fallback is required even when the input may be empty.
+query('select coalesce(name, $fallback) as label');
+// @ts-expect-error Nested references remain exact.
+query.select('coalesce(name, $fallback) as label').run({ select: { fallback: 'missing', extra: 1 } });
+// @ts-expect-error Optional projection values are forbidden inside functions too.
+query.select('coalesce(name, $fallback?) as label');
+// @ts-expect-error Functions require an alias.
+query.select('coalesce(name, null)');
+// @ts-expect-error coalesce requires two or more arguments.
+query.select('coalesce(name) as label');
+// @ts-expect-error Removed fields are unavailable within expressions.
+query.select('count').select('coalesce(name, null) as label');
+`;
+  const service = createService(text);
+
+  try {
+    expect(service.getSemanticDiagnostics(fixturePath).map((diagnostic) => diagnostic.messageText)).toEqual([]);
+  } finally {
+    service.dispose();
+  }
+});
+
+it('completes coalesce arguments, nested expressions and the alias boundary', () => {
+  const prefix = `import { createQuery } from '../src/index.js'; const query = createQuery({ collection: [] as { name: string | null; fallback: string }[] });\n`;
+  const cases = [
+    ['coalesce(', 'coalesce(name'],
+    ['coalesce(name, ', 'coalesce(name, fallback'],
+    ['coalesce(name, coalesce(', 'coalesce(name, coalesce(fallback'],
+    ['coalesce(name, coalesce(null, fallback', 'coalesce(name, coalesce(null, fallback)'],
+    ['coalesce(name, fallback)', 'coalesce(name, fallback) as'],
+  ] as const;
+  const calls = cases.map(([input]) => `query.select(${JSON.stringify(input)});`);
+  const direct = 'query("select coalesce(name, ");';
+  const text = prefix + calls.join('\n') + '\n' + direct;
+  const service = createService(text);
+
+  try {
+    for (const [index, call] of calls.entries()) {
+      const entries = service
+        .getCompletionsAtPosition(fixturePath, text.indexOf(call, prefix.length) + call.length - 3, {})
+        ?.entries.map((entry) => entry.name);
+
+      expect(entries).toContain(cases[index]![1]);
+    }
+
+    expect(
+      service.getCompletionsAtPosition(fixturePath, text.indexOf(direct) + direct.length - 3, {})?.entries.map((entry) => entry.name),
+    ).toContain('select coalesce(name, fallback');
+  } finally {
+    service.dispose();
+  }
+});
+
+it('keeps registration, scalar parameters, callable rows and decimal literals sound', () => {
+  const text = `import { createQuery } from '../src/index.js';
+const rows = [{ id: 1 }];
+declare const enabled: boolean;
+// @ts-expect-error Conditional plural names must be narrowed before registration.
+createQuery({ sources: { person: enabled ? rows : { collection: rows, plural: 'people' as const } } });
+const conditional = createQuery({ sources: { item: enabled ? { collection: rows, extras: { open: (row: { id: number }) => row.id > 0 } } : { collection: rows } } });
+// @ts-expect-error A predicate absent from one branch is not guaranteed.
+conditional('items where open');
+// @ts-expect-error Accessors use the same guaranteed vocabulary.
+conditional.items.where('open');
+const callable = Object.assign(() => 42, { id: 1 });
+const result: number | undefined = createQuery({ collection: [callable] })('first')?.();
+const dates = createQuery({ collection: [{ date: new Date() }] });
+// @ts-expect-error Runtime equality parameters only accept scalar values.
+dates('where date = $date', { where: { date: new Date() } });
+const decimals = createQuery({ collection: [] as { price: 1.5 }[] });
+const narrowed: { price: 1.5 }[] = decimals('where price = 1.50');
+`;
+  const service = createService(text);
+
+  try {
+    expect(service.getSemanticDiagnostics(fixturePath).map((diagnostic) => diagnostic.messageText)).toEqual([]);
+  } finally {
+    service.dispose();
+  }
+});
+
 it('preserves correlations when selecting and filtering discriminated unions', () => {
   const text = `import { createQuery } from '../src/index.js';
 type Item = { kind: 'a'; value: number } | { kind: 'b'; value: string };

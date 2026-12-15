@@ -76,6 +76,7 @@ const pipeline = defineQuery<Part>()().select('id, $label as label').where('labe
 const pipelineRows = pipeline(parts, {select: {label: 'app'}, where: {expected: 'app'}});
 const pipelineLabel: 'app' = pipelineRows[0]!.label;
 const projectedRows: {id: number}[] = createQuery({ collection: parts })('select id, archived as hidden where hidden = false select id');
+const coalesced: {label: 'app'}[] = createQuery({ collection: parts })('select coalesce(null, $label) as label', {select: {label: 'app'}});
 const pipelineRegistry = createQuery({ sources: {part: parts} });
 const registeredProjection: {id: number}[] = pipelineRegistry('parts select id');
 const registeredFirst: Part | undefined = pipelineRegistry('first part where id > $id', {where: {id: 0}});
@@ -145,6 +146,7 @@ assert.equal('QueryDefinition' in publicApi, false);
 const parts = [{id: 1, archived: false}];
 const pipeline = createQuery({ collection: parts });
 assert.deepEqual(pipeline('select id, archived as hidden where hidden = false select id'), [{id: 1}]);
+assert.deepEqual(pipeline('select coalesce(null, coalesce(undefined, $label)) as label', {select: {label: 'app'}}), [{label: 'app'}]);
 assert.deepEqual(pipeline.select('id, $label as label').where('label = $expected')({select: {label: 'app'}, where: {expected: 'app'}}), [{id: 1, label: 'app'}]);
 assert.deepEqual(createQuery({ sources: {part: parts} })('parts select id'), [{id: 1}]);
 const registry = createQuery({sources: {part: parts}});

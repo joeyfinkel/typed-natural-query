@@ -8,12 +8,30 @@ import type { Operation } from './parse.js';
 
 import type { Show } from '../types/utils.js';
 
+import type { NormalizeNumber } from '../types/number-text.js';
+
 /** State and parameter inference for the experimental pipeline grammar. */
 declare const parameter: unique symbol;
 
 type Parameter<Name extends string> = { readonly [parameter]: Name };
+declare const coalesced: unique symbol;
+type Coalesced<Values extends unknown[]> = { readonly [coalesced]: Values };
+type Fallback<Values extends unknown[], Supplied> = Values extends [infer Head, ...infer Rest]
+  ? Rest extends []
+    ? Resolve<Head, Supplied>
+    :
+        | Exclude<Resolve<Head, Supplied>, null | undefined>
+        | (Extract<Resolve<Head, Supplied>, null | undefined> extends never ? never : Fallback<Rest, Supplied>)
+  : never;
 type Scalar = string | number | boolean | null | undefined;
-type Resolve<Value, Values> = Value extends Parameter<infer Name> ? (Name extends keyof Values ? Values[Name] : never) : Value;
+type Resolve<Value, Values> =
+  Value extends Parameter<infer Name>
+    ? Name extends keyof Values
+      ? Values[Name]
+      : never
+    : Value extends Coalesced<infer Arguments>
+      ? Fallback<Arguments, Values>
+      : Value;
 type Output<Row, Values> = {
   -readonly [Key in keyof Row]: Resolve<Row[Key], Values>;
 };
@@ -24,8 +42,9 @@ type EscapeIdentifier<Text extends string> = Text extends `${infer Head}${infer 
 type Spelling<Key extends string> = Key extends unknown
   ? (Identifier<Key> extends never ? never : Key) | `"${EscapeIdentifier<Key>}"`
   : never;
+type NumericValue<Value> = Resolve<Value, Record<string, number>> extends number ? true : false;
 type NumericField<Row> = {
-  [Key in Field<Row>]: Row[Key] extends number | Parameter<string> ? Key : never;
+  [Key in Field<Row>]: NumericValue<Row[Key]> extends true ? Key : never;
 }[Field<Row>];
 
 type Literal<Text extends string> = Text extends `'${infer Value}'`
@@ -41,7 +60,7 @@ type Literal<Text extends string> = Text extends `'${infer Value}'`
         : Text extends 'undefined'
           ? { value: undefined }
           : IsNumber<Text> extends true
-            ? Text extends `${infer Value extends number}`
+            ? NormalizeNumber<Text> extends `${infer Value extends number}`
               ? { value: Value }
               : never
             : never;
@@ -60,7 +79,7 @@ type Operand<Row, Key extends keyof Row, Value extends string, Operator> = [Para
         ? Given extends number
           ? true
           : false
-        : Given extends Row[Key] | (Row[Key] extends Parameter<string> ? Scalar : never)
+        : Given extends Resolve<Row[Key], Record<string, Scalar>>
           ? true
           : false
       : false
@@ -87,7 +106,7 @@ type ValidCondition<Row, Text extends string> =
               : Operator extends '='
                 ? true
                 : Operator extends '>'
-                  ? Row[Identifier<Key>] extends number | Parameter<string>
+                  ? NumericValue<Row[Identifier<Key>]> extends true
                     ? true
                     : false
                   : false
@@ -128,24 +147,55 @@ type CheckedWhere<S extends State<unknown>, Text extends string> =
   ValidWhere<S, Text> extends true
     ? Text
     : Exclude<S['extras'] | `not ${S['extras']}` | EqualityHints<S['row']> | `${Spelling<NumericField<S['row']>>} > $`, Text>;
-type Entry<Row, Tokens extends string[]> = Tokens extends [infer Value extends string, 'as', infer Alias extends string]
+type Atom<Row, Text extends string> = Text extends `$${string}`
+  ? Text extends `${string}?`
+    ? never
+    : [ParameterName<Text>] extends [never]
+      ? never
+      : Parameter<ParameterName<Text>>
+  : [Literal<Text>] extends [never]
+    ? [Identifier<Text>] extends [never]
+      ? never
+      : Identifier<Text> extends infer Key extends keyof Row
+        ? Row[Key]
+        : never
+    : Literal<Text> extends { value: infer Value }
+      ? Value
+      : never;
+
+type Expression<Row, Tokens extends string[]> = Tokens extends ['coalesce', '(', ...infer Rest extends string[]]
+  ? CoalesceArguments<Row, Rest>
+  : Tokens extends [infer Head extends string, ...infer Rest extends string[]]
+    ? [Atom<Row, Head>] extends [never]
+      ? never
+      : { value: Atom<Row, Head>; rest: Rest }
+    : never;
+
+type CoalesceArguments<Row, Tokens extends string[], Values extends unknown[] = []> =
+  Expression<Row, Tokens> extends infer Parsed
+    ? [Parsed] extends [never]
+      ? never
+      : Parsed extends { value: infer Value; rest: infer Rest extends string[] }
+        ? Rest extends [',', ...infer Tail extends string[]]
+          ? CoalesceArguments<Row, Tail, [...Values, Value]>
+          : Rest extends [')', ...infer Tail extends string[]]
+            ? Values extends []
+              ? never
+              : { value: Coalesced<[...Values, Value]>; rest: Tail }
+            : never
+        : never
+    : never;
+
+type Entry<Row, Tokens extends string[]> = Tokens extends [...infer Body extends string[], 'as', infer Alias extends string]
   ? [Identifier<Alias>] extends [never]
     ? never
-    : Value extends `$${string}`
-      ? Value extends `${string}?`
+    : Expression<Row, Body> extends infer Parsed
+      ? [Parsed] extends [never]
         ? never
-        : [ParameterName<Value>] extends [never]
-          ? never
-          : Record<Identifier<Alias>, Parameter<ParameterName<Value>>>
-      : [Literal<Value>] extends [never]
-        ? [Identifier<Value>] extends [never]
-          ? never
-          : Identifier<Value> extends infer Key extends keyof Row
-            ? Record<Identifier<Alias>, Row[Key]>
-            : never
-        : Literal<Value> extends { value: infer Given }
-          ? Record<Identifier<Alias>, Given>
+        : Parsed extends { value: infer Value; rest: [] }
+          ? Record<Identifier<Alias>, Value>
           : never
+      : never
   : Tokens extends [infer Key extends string]
     ? [Identifier<Key>] extends [never]
       ? never
@@ -153,18 +203,33 @@ type Entry<Row, Tokens extends string[]> = Tokens extends [infer Value extends s
         ? Record<Name, Row[Name]>
         : never
     : never;
-type Project<Row, Tokens extends string[], Current extends string[] = [], Accumulated = object> = Tokens extends [
-  infer Head extends string,
-  ...infer Tail extends string[],
-]
-  ? Head extends ','
-    ? MergeEntry<Row, Current, Accumulated> extends infer Next
-      ? [Next] extends [never]
-        ? never
-        : Project<Row, Tail, [], Next>
-      : never
-    : Project<Row, Tail, [...Current, Head], Accumulated>
-  : MergeEntry<Row, Current, Accumulated>;
+
+type Project<
+  Row,
+  Tokens extends string[],
+  Current extends string[] = [],
+  Accumulated = object,
+  Depth extends unknown[] = [],
+> = Tokens extends [infer Head extends string, ...infer Tail extends string[]]
+  ? Head extends '('
+    ? Project<Row, Tail, [...Current, Head], Accumulated, [...Depth, 0]>
+    : Head extends ')'
+      ? Depth extends [unknown, ...infer Rest]
+        ? Project<Row, Tail, [...Current, Head], Accumulated, Rest>
+        : never
+      : Head extends ','
+        ? Depth extends []
+          ? MergeEntry<Row, Current, Accumulated> extends infer Next
+            ? [Next] extends [never]
+              ? never
+              : Project<Row, Tail, [], Next>
+            : never
+          : Project<Row, Tail, [...Current, Head], Accumulated, Depth>
+        : Project<Row, Tail, [...Current, Head], Accumulated, Depth>
+  : Depth extends []
+    ? MergeEntry<Row, Current, Accumulated>
+    : never;
+
 type MergeEntry<Row, Tokens extends string[], Accumulated> =
   Entry<Row, Tokens> extends infer Added
     ? [Added] extends [never]
@@ -186,14 +251,55 @@ type ProjectMember<Row, Text extends string> =
 type Projection<Row, Text extends string> = Row extends unknown ? ProjectMember<Row, Text> : never;
 
 type Join<Tokens extends string[], Text extends string = ''> = Tokens extends [infer Head extends string, ...infer Rest extends string[]]
-  ? Join<Rest, Head extends ',' ? `${Text},` : Text extends '' ? Head : `${Text} ${Head}`>
+  ? Join<
+      Rest,
+      Head extends ',' | ')' | '('
+        ? `${Text}${Head}`
+        : Text extends ''
+          ? Head
+          : Text extends `${string}(`
+            ? `${Text}${Head}`
+            : `${Text} ${Head}`
+    >
   : Text;
 
+type CloseCalls<Tokens extends string[], Remaining extends string[] = Tokens, Depth extends unknown[] = []> = Remaining extends [
+  infer Head,
+  ...infer Rest extends string[],
+]
+  ? Head extends '('
+    ? CloseCalls<Tokens, Rest, [...Depth, 0]>
+    : Head extends ')'
+      ? Depth extends [unknown, ...infer Tail]
+        ? CloseCalls<Tokens, Rest, Tail>
+        : never
+      : CloseCalls<Tokens, Rest, Depth>
+  : Depth extends [unknown, ...infer Tail]
+    ? CloseCalls<[...Tokens, ')'], [], Tail>
+    : Tokens;
+
+type ExpressionHints<Row, Tokens extends string[]> =
+  Expression<Row, Tokens> extends infer Parsed
+    ? [Parsed] extends [never]
+      ? Tokens extends [...infer Prefix extends string[], infer Last extends string]
+        ? Last extends '(' | ','
+          ? `${Join<Tokens>}${Last extends ',' ? ' ' : ''}${Spelling<Field<Row>> | '$' | 'null' | 'undefined' | 'false' | 'true' | 'coalesce('}`
+          :
+              | `${Join<Tokens>},`
+              | ([Expression<Row, CloseCalls<Tokens>>] extends [never] ? never : `${Join<Tokens>})`)
+              | `${Join<Prefix>}${Prefix extends [...string[], '('] ? '' : ' '}${Spelling<Field<Row>>}`
+        : never
+      : Parsed extends { rest: [] }
+        ? `${Join<Tokens>} as`
+        : never
+    : never;
+
 type SelectionEnd<Row, Tokens extends string[], Used> = Tokens extends []
-  ? Spelling<Exclude<Field<Row>, keyof Used>>
+  ? Spelling<Exclude<Field<Row>, keyof Used>> | 'coalesce('
   : Tokens extends [infer Value extends string]
     ?
         | Spelling<Exclude<Field<Row>, keyof Used>>
+        | 'coalesce('
         | ([Entry<Row, Tokens>] extends [never]
             ? Value extends `$${string}`
               ? [ParameterName<Value>] extends [never]
@@ -204,7 +310,7 @@ type SelectionEnd<Row, Tokens extends string[], Used> = Tokens extends []
                 : `${Value} as`
             : `${Value} as` | `${Value},`)
     : [Entry<Row, Tokens>] extends [never]
-      ? never
+      ? ExpressionHints<Row, Tokens>
       : `${Join<Tokens>},`;
 
 type SelectionHints<
@@ -213,24 +319,41 @@ type SelectionHints<
   Current extends string[] = [],
   Used = object,
   Prefix extends string = '',
+  Depth extends unknown[] = [],
 > = Tokens extends [infer Head extends string, ...infer Rest extends string[]]
-  ? Head extends ','
-    ? MergeEntry<Row, Current, Used> extends infer Next
-      ? [Next] extends [never]
-        ? never
-        : SelectionHints<Row, Rest, [], Next, `${Prefix}${Join<Current>}, `>
-      : never
-    : SelectionHints<Row, Rest, [...Current, Head], Used, Prefix>
+  ? Head extends '('
+    ? SelectionHints<Row, Rest, [...Current, Head], Used, Prefix, [...Depth, 0]>
+    : Head extends ')'
+      ? Depth extends [unknown, ...infer Tail]
+        ? SelectionHints<Row, Rest, [...Current, Head], Used, Prefix, Tail>
+        : never
+      : Head extends ','
+        ? Depth extends []
+          ? MergeEntry<Row, Current, Used> extends infer Next
+            ? [Next] extends [never]
+              ? never
+              : SelectionHints<Row, Rest, [], Next, `${Prefix}${Join<Current>}, `>
+            : never
+          : SelectionHints<Row, Rest, [...Current, Head], Used, Prefix, Depth>
+        : SelectionHints<Row, Rest, [...Current, Head], Used, Prefix, Depth>
   : `${Prefix}${SelectionEnd<Row, Current, Used>}`;
 
 type CheckedSelection<Row, Text extends string> =
   Single<Text> extends true
     ? ([Projection<Row, Text>] extends [never] ? never : Text) | Exclude<SelectionHints<Row, Lex<Text>>, Text>
     : never;
-type ProjectionParameters<Row> = {
-  [Key in keyof Row as Row[Key] extends Parameter<infer Name> ? Name : never]: Scalar;
-};
-type Requirement<Value, Expected> = Value extends Parameter<infer Name> ? Record<Name, Expected> : object;
+type ExpressionParameters<Value> =
+  Value extends Parameter<infer Name> ? Name : Value extends Coalesced<infer Arguments> ? ExpressionParameters<Arguments[number]> : never;
+type ProjectionParameters<Row> = Record<ExpressionParameters<Row[keyof Row]>, Scalar>;
+type Requirement<Value, Expected> =
+  Value extends Parameter<infer Name>
+    ? Record<Name, Expected>
+    : Value extends Coalesced<infer Arguments>
+      ? CoalesceRequirements<Arguments, Expected>
+      : object;
+type CoalesceRequirements<Arguments extends unknown[], Expected> = Arguments extends [infer Head, ...infer Rest]
+  ? Requirement<Head, Rest extends [] ? Expected : Expected | null | undefined> & CoalesceRequirements<Rest, Expected>
+  : object;
 type Constraints<Row, Text extends string> =
   Lex<Text> extends [infer Key extends string, '>', string]
     ? Identifier<Key> extends keyof Row
@@ -248,9 +371,11 @@ type Filter<Row, Text extends string> =
     ? Identifier<Key> extends keyof Row
       ? Name extends `${string}?`
         ? {
-            [ParameterKey in ParameterName<Name>]?: (Operator extends '>' ? number : Row[Identifier<Key>]) | undefined;
+            [ParameterKey in ParameterName<Name>]?:
+              | (Operator extends '>' ? number : Row[Identifier<Key>] & (Scalar | Parameter<string> | Coalesced<unknown[]>))
+              | undefined;
           }
-        : Record<ParameterName<Name>, Operator extends '>' ? number : Row[Identifier<Key>]>
+        : Record<ParameterName<Name>, Operator extends '>' ? number : Row[Identifier<Key>] & (Scalar | Parameter<string>)>
       : object
     : object;
 type State<
@@ -283,7 +408,7 @@ type Select<S extends State<unknown>, Text extends string> = State<
   History<S, ['select', Text]>;
 type NarrowEquality<Row, Key extends PropertyKey, Value> = Row extends unknown
   ? Key extends keyof Row
-    ? Row[Key] extends Parameter<string>
+    ? Row[Key] extends Parameter<string> | Coalesced<unknown[]>
       ? Row
       : [Row[Key] & Value] extends [never]
         ? never
@@ -547,9 +672,11 @@ export interface BoundPipeline<
 type MissingOptions<S extends State<unknown>> = [S] extends [never] ? [] : object extends Options<S, object> ? [] : [options: never];
 
 type SuppliedValues<Given> = Given extends { select: infer Values } ? Values : object;
-export type NamedPredicates<Definition> = Definition extends {
-  extras: infer Extras;
-}
+export type NamedPredicates<Definition> = [Definition] extends [
+  {
+    extras: infer Extras;
+  },
+]
   ? {
       [Name in ConcreteKeys<Extract<keyof Extras, string>>]: {} extends Pick<Extras, Name> ? never : Name;
     }[ConcreteKeys<Extract<keyof Extras, string>>]
