@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 import { tmpdir } from 'node:os';
 
@@ -68,8 +68,18 @@ async function main() {
       join(consumer, 'consumer.ts'),
       `
 import {createQuery, defineQuery, type QueryDefinition} from 'typed-natural-query';
+import {createQueryDevtools} from 'typed-natural-query/devtools';
+import {z} from 'zod';
 interface Part {id: number; archived: boolean; kind: 'web' | 'backend'}
 const parts: Part[] = [];
+const schemaDefinition = defineQuery({input: z.object({id: z.number(), archived: z.boolean(), kind: z.enum(['web', 'backend'])}), extras: {open: part => !part.archived}});
+const reusable = schemaDefinition.build('first where open and kind is web');
+const built: Part | undefined = reusable('and id is $id?')(parts, {id: undefined});
+const boundBuilt: Part[] = createQuery(parts).build('where kind is web')();
+// @ts-expect-error builder parameters retain schema-derived operand types
+reusable('and id is $id')(parts, {id: 'wrong'});
+const inspection = createQueryDevtools({maxExecutions: 2});
+const snapshot = inspection.client.getViewModel();
 const definition = defineQuery<Part>()({extras: {open: part => !part.archived}});
 const conditional = defineQuery<Part>()(Math.random() > 0.5 ? {extras: {open: part => !part.archived}} : undefined);
 const optionalPredicates: {extras?: {open?: (part: Part) => boolean}} = {extras: {open: undefined}};
@@ -110,8 +120,15 @@ query('where id is $id', surplus);
 import assert from 'node:assert/strict';
 import {createQuery, defineQuery, QueryParameterError} from 'typed-natural-query';
 import * as publicApi from 'typed-natural-query';
+import {createQueryDevtools} from 'typed-natural-query/devtools';
+import {z} from 'zod';
 assert.equal('QueryDefinition' in publicApi, false);
 const parts = [{id: 1, archived: false}];
+const inspection = createQueryDevtools({enabled: true});
+const schemaDefinition = inspection.run(() => defineQuery({input: z.object({id: z.number(), archived: z.boolean()}), extras: {open: part => !part.archived}}));
+assert.equal(schemaDefinition.build('first where open')(parts), parts[0]);
+assert.equal(inspection.getSnapshot().executions.length, 1);
+inspection.dispose();
 assert.deepEqual(defineQuery()({extras: {open: undefined}}).on(parts)('all'), parts);
 const query = createQuery(parts, {extras: {open: part => !part.archived}});
 assert.equal(query('first where open and id is $id', {id: 1}), parts[0]);
@@ -122,6 +139,48 @@ assert.throws(() => query('where id is $id'), QueryParameterError);
 `,
     );
     execFileSync(process.execPath, [join(consumer, 'consumer.mjs')], { stdio: 'inherit' });
+    cpSync(join(consumer, 'node_modules/typed-natural-query'), join(consumer, 'node_modules/typed-natural-query-copy'), {
+      recursive: true,
+    });
+    execFileSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `
+import assert from 'node:assert/strict';
+import {createQuery} from 'typed-natural-query';
+import {enableQueryDevtools} from 'typed-natural-query/devtools';
+globalThis.window = {};
+const store = enableQueryDevtools({enabled: true});
+createQuery([{id: 1}])('all');
+const copiedTools = await import('typed-natural-query-copy/devtools');
+const copiedCore = await import('typed-natural-query-copy');
+assert.equal(copiedTools.enableQueryDevtools(), store);
+copiedCore.createQuery([{id: 2}])('all');
+assert.equal(store.getSnapshot().executions.length, 2);
+store.dispose();
+`,
+      ],
+      { cwd: consumer, stdio: 'inherit' },
+    );
+    execFileSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `
+import assert from 'node:assert/strict';
+import {createQuery} from 'typed-natural-query';
+import {createQueryDevtools} from 'typed-natural-query/devtools';
+const store = createQueryDevtools();
+assert.deepEqual(store.run(() => createQuery([{id: 1}])('all')), [{id: 1}]);
+assert.equal(store.isEnabled, false);
+assert.equal(store.getSnapshot().executions.length, 0);
+`,
+      ],
+      { cwd: consumer, env: { ...process.env, NODE_ENV: 'production' }, stdio: 'inherit' },
+    );
   } finally {
     if (resolve(dirname(consumer)) !== resolve(tmpdir()) || !basename(consumer).startsWith('tnq-consumer-')) {
       throw new Error('Refusing to remove a consumer directory outside the allocated temporary scope.');

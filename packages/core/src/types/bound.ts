@@ -2,6 +2,8 @@ import type { IsConcrete, Space } from './syntax.js';
 
 import type { CheckedQuery, CheckedRegistryDefinition, Collection, QueryArguments, QueryParameters, QueryResult } from './query.js';
 
+import type { PreparedQuery, BoundPreparedSource } from '../builder/types.js';
+
 export type QueryStart = 'where' | 'all' | 'first' | 'any' | 'none';
 type TrimStart<Text extends string> = Text extends `${Space}${infer Rest}` ? TrimStart<Rest> : Text;
 type SourceOf<Definition> = Definition extends { collection: infer Source } ? Source : Definition;
@@ -64,6 +66,13 @@ export type BoundParameters<Definition, Input extends string> = QueryParameters<
 export type BoundResult<Definition, Input extends string> = Input extends unknown ? QueryResult<Context<Definition>, Named<Input>> : never;
 
 export interface BoundQuery<Definition, ResultDefinition = Definition> {
+  /**
+   * Prepare a fixed result operation with reusable conditions for this selected source.
+   * @param expression - Complete source-free query to refine or execute later.
+   */
+  build<const Input extends string>(
+    expression: CheckedBoundQuery<Definition, Input>,
+  ): PreparedQuery<Definition, Input, BoundPreparedSource<ResultDefinition>>;
   /**
    * Evaluate a source-free query against the bound collection.
    * @param expression - A checked query starting with where, all, first, any, or none.

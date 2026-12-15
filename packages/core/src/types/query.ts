@@ -140,19 +140,16 @@ export type QueryParameters<Context, Input extends string> = [Accepted<Analysis<
 type KeysOfUnion<Value> = Value extends unknown ? keyof Value : never;
 type RequiredKeys<Value> = { [Key in keyof Value]-?: {} extends Pick<Value, Key> ? never : Key }[keyof Value];
 
-export type QueryArguments<Context, Input extends string, Given extends object> = keyof QueryParameters<Context, Input> extends never
+export type ParameterArguments<Parameters, Given extends object> = keyof Parameters extends never
   ? []
-  : RequiredKeys<QueryParameters<Context, Input>> extends never
-    ? [
-        parameters?: Given &
-          QueryParameters<Context, Input> &
-          Record<Exclude<KeysOfUnion<Given>, keyof QueryParameters<Context, Input>>, never>,
-      ]
-    : [
-        parameters: Given &
-          QueryParameters<Context, Input> &
-          Record<Exclude<KeysOfUnion<Given>, keyof QueryParameters<Context, Input>>, never>,
-      ];
+  : RequiredKeys<Parameters> extends never
+    ? [parameters?: Given & Parameters & Record<Exclude<KeysOfUnion<Given>, keyof Parameters>, never>]
+    : [parameters: Given & Parameters & Record<Exclude<KeysOfUnion<Given>, keyof Parameters>, never>];
+
+export type QueryArguments<Context, Input extends string, Given extends object> = ParameterArguments<
+  QueryParameters<Context, Input>,
+  Given
+>;
 
 type QueryHead<Words extends string[]> = Words extends [infer Head extends string, ...infer Tail extends string[]]
   ? Head extends 'first' | 'any' | 'no'
