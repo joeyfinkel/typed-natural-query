@@ -10,6 +10,26 @@ const items = [{ id: 1, kind: 'web' as const, archived: false }];
 const projected = query.select('id, $label as label');
 `;
 
+it('preserves correlations when selecting and filtering discriminated unions', () => {
+  const text = `import { createQuery } from '../src/index.js';
+type Item = { kind: 'a'; value: number } | { kind: 'b'; value: string };
+const query = createQuery({ collection: [] as Item[] });
+const direct: { kind: 'a'; value: number }[] = query("select kind, value where kind = 'a'");
+const fluent: { kind: 'b'; value: string }[] = query.select('kind, value').where("kind = 'b'").run();
+const parameter: { category: 'a'; value: number }[] = query.select('kind as category, value').where('category = $kind').run({ where: { kind: 'a' } });
+const preserved: Item[] = query('select kind, value');
+// @ts-expect-error Filtering to a cannot produce a string value.
+const wrong: { kind: 'a'; value: string }[] = query("select kind, value where kind = 'a'");
+`;
+  const service = createService(text);
+
+  try {
+    expect(service.getSemanticDiagnostics(fixturePath).map((diagnostic) => diagnostic.messageText)).toEqual([]);
+  } finally {
+    service.dispose();
+  }
+});
+
 it('narrows parameter equality using execution values without narrowing skipped optional filters', () => {
   const text = `import { createQuery, defineQuery } from '../src/index.js';
 type Part = { id: number; kind: 'web' | 'backend'; owner: string | null | undefined };

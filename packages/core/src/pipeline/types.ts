@@ -173,7 +173,7 @@ type MergeEntry<Row, Tokens extends string[], Accumulated> =
         ? Accumulated & Added
         : never
     : never;
-type Projection<Row, Text extends string> =
+type ProjectMember<Row, Text extends string> =
   Single<Text> extends true
     ? [Lex<Text>] extends [never]
       ? never
@@ -181,6 +181,9 @@ type Projection<Row, Text extends string> =
         ? Project<Row, Tokens>
         : never
     : never;
+
+/** Keep fields from each union member correlated across projection. */
+type Projection<Row, Text extends string> = Row extends unknown ? ProjectMember<Row, Text> : never;
 
 type Join<Tokens extends string[], Text extends string = ''> = Tokens extends [infer Head extends string, ...infer Rest extends string[]]
   ? Join<Rest, Head extends ',' ? `${Text},` : Text extends '' ? Head : `${Text} ${Head}`>
