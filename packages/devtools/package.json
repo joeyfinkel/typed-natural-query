@@ -1,6 +1,6 @@
 {
   "name": "typed-natural-query-devtools",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "React inspector for typed-natural-query using the jfdevelops devtools kit.",
   "type": "module",
   "repository": {

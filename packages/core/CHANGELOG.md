@@ -1,5 +1,13 @@
 # typed-natural-query
 
+## 0.5.0
+
+### Minor Changes
+
+- 73b7510: Add opt-in query discovery, bounded execution history, safe value previews, isolated observation stores, and a React inspector built with the jfdevelops devtools kit. Default discovery is browser-only; applications keep their existing query factories and call sites.
+- 3fbaa4c: Add `build(expression)` to prepare a fixed result operation and return a reusable query function. Refine it with additional typed strings or execute it with a collection and inferred parameters. Refinements are immutable, preserve subtype results, and keep the existing string grammar across all four operations. Bound and registry-source prepared queries retain their selected collection.
+- 3fbaa4c: Add `defineQuery({ input: schema, extras? })` with item and predicate types inferred from any Standard Schema's object output. Keep the existing generic curried form available for compatibility. Schemas provide type inference without parsing or transforming rows during query execution.
+
 ## 0.4.0
 
 ### Minor Changes
