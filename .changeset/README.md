@@ -2,7 +2,9 @@
 
 Every publishable behavior change needs a changeset. Run `pnpm changeset`, select `typed-natural-query`, choose the version bump, and describe the user-visible change. Documentation-only and CI-only changes do not need a package bump.
 
-After changesets merge into `main`, CI opens or updates a version PR that consumes them, updates package versions, and generates the changelog. Merging that PR publishes the package automatically. Multiple changesets in one release are combined; minor changes take precedence over patches.
+After changesets merge into `main` and CI passes, the release workflow consumes them, updates package versions and changelogs, builds the packages, and verifies the versioned npm archive. It commits the release metadata directly to `main` and publishes in the same run; no separate version PR needs merging. Multiple changesets in one release are combined; minor changes take precedence over patches.
+
+The release bot needs permission to push version commits to `main`; repository rules must allow those writes. The workflow uses a normal push and stops before publishing if the branch has moved or the push is rejected. Re-run the release workflow on `main` after resolving a failure. Publishing retries skip package versions already present on npm, so a partial publish can resume without another version bump.
 
 Changesets owns publishing, tags, and GitHub release notes. Tags and release titles use `typed-natural-query@<version>`, and release bodies use the corresponding package changelog entry. CI verifies a packed consumer before the publishing job; Changesets then packs and publishes through its standard CLI.
 
