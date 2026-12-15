@@ -1,6 +1,6 @@
 import type { BoundQuery, QueryRegistry } from '../types/bound.js';
 
-import type { CheckedRegistration, Collection, CollectionItem } from '../types/query.js';
+import type { CheckedRegistryDefinition, Collection, CollectionItem } from '../types/query.js';
 
 import type { NamedPredicates, PipelineQuery, PipelineRegistry } from '../pipeline/types.js';
 
@@ -64,7 +64,8 @@ export type ValidateQueryConfiguration<Definition> = Record<
           collection?: never;
           extras?: never;
           sources: {
-            [Name in keyof Sources]: CheckedRegistration<Sources[Name]> & Record<UnknownSourceKeys<Sources[Name]>, never>;
+            [Name in keyof Sources]: CheckedRegistryDefinition<Sources[Name], Extract<Name, string>> &
+              Record<UnknownSourceKeys<Sources[Name]>, never>;
           };
         }
       : QueryConfiguration);

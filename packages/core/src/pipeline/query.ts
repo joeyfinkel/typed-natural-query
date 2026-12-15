@@ -213,7 +213,7 @@ class PipelineBinding {
       syntax(text, 'A fluent method accepts one stage body.');
     }
 
-    return this.append(text).adapt();
+    return new PipelineBinding(this.plan.append(text), this.source, this.bound, this.observer).adapt();
   }
 
   private terminal(operation: Operation) {
