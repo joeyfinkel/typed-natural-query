@@ -6,7 +6,9 @@ An experimental query language with incremental TypeScript checking, source-spec
 import { createQuery } from 'typed-natural-query';
 
 const parts: { id: number; archived: boolean; kind: 'web' | 'backend' }[] = [{ id: 1, archived: false, kind: 'web' }];
-const query = createQuery(parts, {
+const query = createQuery({
+  collection: parts,
+  grammar: 'natural',
   extras: {
     open: (part) => !part.archived,
   },
@@ -18,11 +20,12 @@ query('any where open'); // boolean
 query('none where kind is backend'); // boolean
 ```
 
-An array or execution-time getter can be passed directly, with optional `extras`. A single-source configuration is also supported:
+Pass one configuration object. Use `collection` for an array or execution-time getter, with optional `extras`:
 
 ```ts
 const query = createQuery({
   collection: () => parts,
+  grammar: 'natural',
   extras: {
     open: (part) => !part.archived,
   },
@@ -35,15 +38,18 @@ Register multiple sources to select a bound function by its plural accessor:
 
 ```ts
 const queries = createQuery({
-  part: {
-    collection: parts,
-    extras: {
-      open: (part) => !part.archived,
+  grammar: 'natural',
+  sources: {
+    part: {
+      collection: parts,
+      extras: {
+        open: (part) => !part.archived,
+      },
     },
-  },
-  person: {
-    collection: parts,
-    plural: 'people',
+    person: {
+      collection: parts,
+      plural: 'people',
+    },
   },
 });
 
@@ -55,7 +61,7 @@ queries('any parts where open');
 queries('no parts where open');
 ```
 
-Registry keys are singular. Accessors default to the key followed by `s`; literal `plural` overrides handle irregular or invariant names. Source configurations infer predicate item types from their sibling collection. The returned function accepts subject-based strings and exposes bound accessors at the same time. Both forms share registration, parsing, execution, and parameter validation. An object whose top-level `collection` property is an array or getter uses the single-source configuration form.
+Keys inside `sources` are singular. Accessors default to the key followed by `s`; literal `plural` overrides handle irregular or invariant names. Source configurations infer predicate item types from their sibling collection. The returned function accepts subject-based strings and exposes bound accessors at the same time. Both forms share registration, parsing, execution, and parameter validation. Provide exactly one of `collection` or `sources`; put `grammar` and collection-level `extras` in the same configuration object.
 
 Only guaranteed names are exposed: optional direct-source extras do not add predicate vocabulary, and a conditional source definition with different effective plurals must be narrowed before selecting its accessor. Configured sources can use inherited collection getters. Sources are dense arrays of TypeScript objects, including array or callable rows; sparse arrays and primitive rows fail evaluation consistently.
 
@@ -75,6 +81,19 @@ Runtime registration, syntax, parameter, and evaluation failures use the exporte
 
 Collection-specific operator overrides and correlated nested scopes remain future layers. The builder currently supports the same flat conditions as string queries.
 
+## Default pipelines
+
+Pipelines are the default and expose ordered `select` and `where` stages and fluent methods without a grammar option. They use `=` and numeric `>`. Parameter values go under `where` or `select` according to their use. The earlier natural grammar is available through the deprecated `grammar: 'natural'` setting, used by the compatibility examples above.
+
+```ts
+const query = createQuery({ collection: parts });
+const rows = query('select id, archived as hidden where hidden = false select id');
+const sameRows = query.select('id, archived as hidden').where('hidden = false').select('id').run();
+const constants = query("select 'something' as label");
+```
+
+Use double quotes for field names that need quoting, such as `select "id"`. Single quotes create literal text, which requires an `as` alias. In a default registry, select a source before using fluent methods, for example `queries.parts.select('id').run()`. Subject-based strings and source accessors share operation grammar: `queries('first part where id > $id', { where: { id: 0 } })` and `queries.parts('first part where id > $id', { where: { id: 0 } })` select the same row.
+
 ## Reusable definitions
 
 Define a vocabulary once, then bind collections with `on`. Queries are checked against the concrete shape while results preserve the caller's item subtype, including inside generic functions. Parsed expressions are cached per definition; collections and parameter values are read on each execution.
@@ -86,10 +105,7 @@ import { z } from 'zod';
 const partSchema = z.object({ id: z.number(), archived: z.boolean(), kind: z.enum(['web', 'backend']) });
 type Part = z.output<typeof partSchema>;
 
-const partQueries = defineQuery({
-  input: partSchema,
-  extras: { open: (part) => !part.archived },
-});
+const partQueries = defineQuery({ input: partSchema, extras: { open: (part) => !part.archived }, grammar: 'natural' });
 
 function selectedPart<T extends Part>(parts: readonly T[], id?: number): T | undefined {
   return partQueries.on(parts)('first where open and id is $id?', { id });
@@ -118,7 +134,7 @@ const firstWebApp = firstPart('where open and kind is web');
 firstWebApp([]);
 ```
 
-Prepare any existing operation: `all` or `where ...` returns an array, `first` returns an item or undefined, and `any`/`none` return booleans. Existing bound queries and registry accessors also expose `build`; their returned functions already have data selected, for example `createQuery(parts).build('first where kind is web')()`. Put dynamic values in `$parameters`, not interpolated strings. Extra keys and incompatible repeated parameter uses remain errors. Correlated scopes and operator overrides are not implemented yet.
+Prepare any existing operation: `all` or `where ...` returns an array, `first` returns an item or undefined, and `any`/`none` return booleans. Existing bound queries and registry accessors also expose `build`; their returned functions already have data selected, for example `createQuery({ collection: parts, grammar: 'natural' }).build('first where kind is web')()`. Put dynamic values in `$parameters`, not interpolated strings. Extra keys and incompatible repeated parameter uses remain errors. Correlated scopes and operator overrides are not implemented yet.
 
 ## Query inspection
 

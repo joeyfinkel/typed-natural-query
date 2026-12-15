@@ -29,7 +29,7 @@ bun add typed-natural-query
 
 :::
 
-The library is experimental. It supports checked strings and flat immutable builders; correlated nesting and custom operator overrides are not implemented.
+The library is experimental. It supports ordered filter/projection strings and immutable fluent builders. Pipelines are the default; correlated nesting and custom operator overrides are not implemented.
 
 ## 2. Bind your collection
 
@@ -50,22 +50,22 @@ const products: Product[] = [
   { name: 'Wireless speaker', category: 'audio', price: 189, stock: 8 },
   { name: 'Desk lamp', category: 'desk', price: 49, stock: 5 },
 ];
-const query = createQuery(products);
-const affordable = query('where category is audio and price is at most 150');
+const query = createQuery({ collection: products });
+const available = query("where category = 'audio' where stock > 10 select name, price");
 //    ^?
-console.log(affordable);
+console.log(available);
 ```
 
-Run the file using your project's TypeScript runner or compile it and run the JavaScript output. The result contains the headphones. Every condition joined with `and` must match.
+Run the file using your project's TypeScript runner or compile it and run the JavaScript output. The result contains the headphones' name and price. Each `where` stage filters the preceding rows, and `select` produces the requested fields.
 
 ## 3. Try the vocabulary in your editor
 
-Edit the expression. Start with `where`, then request completion after a space. Fields come from `Product`; operators depend on the field type. The `category` field offers its literal values, `audio` and `desk`.
+Edit the expression. Start with `where` or `select`, then request completion after a space. Fields come from `Product`; numeric operators depend on the field type. After a projection, completions use its selected fields and aliases. Use single quotes for literal text and double quotes for identifiers that require quoting.
 
 Keep expressions literal so TypeScript can inspect their words. An arbitrary `string` or unfinished expression is not an executable typed query.
 
 ## 4. Choose a result
 
-In the same file, try `query('first where category is audio')` for `Product | undefined`, `query('any where stock is greater than 0')` for `boolean`, or `query('all')` for `Product[]`.
+In the same file, try `query("first where category = 'audio'")` for `Product | undefined`, `query('any where stock > 0')` for `boolean`, or `query('all')` for `Product[]`. The same result operations apply after projection to its current output shape.
 
 Continue with [the mental model](./concepts.md), [inspect the type safety](./type-safety.md), then [add predicates and parameters](./parameters-and-predicates.md).

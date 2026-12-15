@@ -19,7 +19,7 @@ interface Product {
 }
 
 const products: Product[] = [{ name: 'Studio headphones', category: 'audio', price: 129 }];
-const query = createQuery(products);
+const query = createQuery({ collection: products, grammar: 'natural' });
 const matches = query('where category is audio');
 //    ^?
 const first = query('first where price is at most 150');
@@ -45,7 +45,7 @@ interface Product {
 }
 
 const products: Product[] = [{ category: 'audio', price: 129 }];
-const query = createQuery(products);
+const query = createQuery({ collection: products, grammar: 'natural' });
 query('where price is at most $budget', { budget: 150 });
 
 // @ts-expect-error — this operator requires a numeric budget.

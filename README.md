@@ -2,7 +2,7 @@
 
 A fun TypeScript experiment: bind data and domain vocabulary through a higher-order function, then query it with type-checked English-like strings such as `where open and kind is web`.
 
-Start with the [project goals](planning/goals.md) and [project plan](planning/plan.md). Bind one source with `createQuery(parts)` or register named sources and use both `query('parts where ...')` and `query.parts('where ...')` on the same function. Define reusable schema-inferred vocabularies with `defineQuery({ input: schema, extras })`, compose immutable builder filters, and inspect executions through the optional React devtools package. Nested scopes and overrides remain planned work. See the [package README](packages/core/README.md) for supported behavior.
+Start with the [project goals](planning/goals.md) and [project plan](planning/plan.md). Bind one source with `createQuery({ collection: parts })` or register named sources and use both `query('parts where ...')` and `query.parts('where ...')` on the same function. Define reusable schema-inferred vocabularies with `defineQuery({ input: schema, extras })`, compose immutable builder filters, and inspect executions through the optional React devtools package. Nested scopes and overrides remain planned work. See the [package README](packages/core/README.md) for supported behavior.
 
 Workspace generated with @jfdevelops/cli.
 

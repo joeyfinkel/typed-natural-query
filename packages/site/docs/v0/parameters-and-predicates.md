@@ -19,9 +19,7 @@ const products = [
   { name: 'Wireless speaker', price: 189, stock: 8 },
   { name: 'Pocket earbuds', price: 79, stock: 0 },
 ];
-const query = createQuery(products, {
-  extras: { inStock: (product) => product.stock > 0 },
-});
+const query = createQuery({ collection: products, extras: { inStock: (product) => product.stock > 0 }, grammar: 'natural' });
 const matches = query('where inStock and price is at most $budget', { budget: 150 });
 const unavailable = query('where not inStock');
 console.log(matches, unavailable);
@@ -38,13 +36,13 @@ Keep the expression literal and put dynamic values in the argument object. Runti
 
 ## Read changing data
 
-Use a synchronous getter to read the latest array on each call:
+Pass a synchronous getter in `collection` to read the latest array on each call:
 
 ```ts twoslash
 import { createQuery } from 'typed-natural-query';
 
 let products = [{ name: 'Studio headphones', stock: 12 }];
-const query = createQuery(() => products);
+const query = createQuery({ collection: () => products, grammar: 'natural' });
 products = [{ name: 'Studio headphones', stock: 0 }];
 console.log(query('none where stock is greater than 0')); // true
 ```

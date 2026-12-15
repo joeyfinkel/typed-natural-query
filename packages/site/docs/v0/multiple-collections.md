@@ -14,10 +14,10 @@ import { createQuery } from 'typed-natural-query';
 
 const products = [{ name: 'Studio headphones', price: 129 }];
 const people = [{ name: 'Sam', active: true }];
-const queries = createQuery({
-  product: products,
-  person: { collection: people, plural: 'people' },
-});
+const queries = createQuery({ sources: {
+    product: products,
+    person: { collection: people, plural: 'people' },
+  }, grammar: 'natural' });
 const affordable = queries.products('where price is at most 150');
 const person = queries.people('first where active is true');
 //    ^?
@@ -37,4 +37,4 @@ Bound accessors use `none`; subject-based expressions use `no`. Both forms share
 
 Only guaranteed literal names are exposed through typed accessors. Narrow conditional definitions with different effective plurals before selecting an accessor. Optional extras do not guarantee predicate vocabulary.
 
-An object with a top-level `collection` array or getter selects the single-source configuration form. Use distinct registry names to avoid accidentally selecting it. Invalid registrations throw `QueryRegistrationError`; see [errors](./errors.md).
+Pass named definitions under `sources`. Provide exactly one of `collection` or `sources` in the configuration. Registry names stay inside `sources`, so a source named `collection` cannot change the binding form. Invalid registrations throw `QueryRegistrationError`; see [errors](./errors.md).

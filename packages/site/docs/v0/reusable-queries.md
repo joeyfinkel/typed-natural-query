@@ -38,10 +38,7 @@ const partSchema = z.object({
   archived: z.boolean(),
   kind: z.enum(['web', 'backend']),
 });
-const partQueries = defineQuery({
-  input: partSchema,
-  extras: { open: (part) => !part.archived },
-});
+const partQueries = defineQuery({ input: partSchema, extras: { open: (part) => !part.archived }, grammar: 'natural' });
 const parts = [{ id: 1, archived: false, kind: 'web' as const, title: 'Website' }];
 const first = partQueries.on(parts)('first where open');
 //    ^?
@@ -59,7 +56,7 @@ Continue the preceding example. Set the result operation in the prepared express
 import { z } from 'zod';
 import { defineQuery } from 'typed-natural-query';
 const partSchema = z.object({ id: z.number(), archived: z.boolean(), kind: z.enum(['web', 'backend']) });
-const partQueries = defineQuery({ input: partSchema, extras: { open: (part) => !part.archived } });
+const partQueries = defineQuery({ input: partSchema, extras: { open: (part) => !part.archived }, grammar: 'natural' });
 // ---cut---
 const webApp = partQueries.build('first where open and kind is web');
 const selectedWebApp = webApp('and id is $id?');
@@ -80,6 +77,6 @@ Use `and` to extend existing conditions. If the base has no conditions, start wi
 
 Prepare any existing result operation. `all` and `where ...` produce arrays; `first` produces an item or undefined; `any` and `none` produce booleans. Refinements add conditions and cannot replace that operation. Prepare a separate query when you need another result shape.
 
-Bound queries already have a collection selected. For example, `createQuery(parts).build('first where kind is web')()` executes without a collection argument. A parameterized bound query takes its parameter object directly: `createQuery(parts).build('first where id is $id')({ id: 1 })`. Registry accessors support the same calls. Getters run only at execution, and prepared expressions are parsed once rather than on each call.
+Bound queries already have a collection selected. For example, `createQuery({ collection: parts }).build('first where kind is web')()` executes without a collection argument. A parameterized bound query takes its parameter object directly: `createQuery({ collection: parts }).build('first where id is $id')({ id: 1 })`. Registry accessors support the same calls. Getters run only at execution, and prepared expressions are parsed once rather than on each call.
 
 This increment supports the existing flat string grammar. Correlated callbacks, nested scopes, field references, and operator overrides remain unsupported. See [operators](./operators.md) for field compatibility and [query devtools](./devtools.md) to inspect executions.
