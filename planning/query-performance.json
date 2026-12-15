@@ -1,0 +1,84 @@
+{
+  "revision": "5fdfb39fb52f41958c92bc35303f0a5c69ce38ac",
+  "measuredAt": "2026-12-15T21:04:49.914Z",
+  "node": "v26.13.1",
+  "typescript": "6.0.3",
+  "platform": "win32 x64",
+  "cpu": "AMD Ryzen 5 3600 6-Core Processor              ",
+  "samples": 3,
+  "methodology": "Median per scenario. Fresh language service per sample, semantic diagnostics on a complete expression, then an edit to an incomplete select followed by first and repeated completion requests. OS caches are not cleared. Source declarations, not bundled declaration output. No runtime execution is measured.",
+  "results": [
+    {
+      "style": "string",
+      "stages": 2,
+      "coldSemanticMs": 473.18,
+      "editedCompletionMs": 302.54,
+      "warmCompletionMs": 1.11,
+      "candidates": 7,
+      "errors": []
+    },
+    {
+      "style": "string",
+      "stages": 5,
+      "coldSemanticMs": 421.9,
+      "editedCompletionMs": 287.19,
+      "warmCompletionMs": 0.88,
+      "candidates": 7,
+      "errors": []
+    },
+    {
+      "style": "string",
+      "stages": 10,
+      "coldSemanticMs": 429.69,
+      "editedCompletionMs": 357.94,
+      "warmCompletionMs": 1.18,
+      "candidates": 7,
+      "errors": []
+    },
+    {
+      "style": "string",
+      "stages": 20,
+      "coldSemanticMs": 439.78,
+      "editedCompletionMs": 330.52,
+      "warmCompletionMs": 1.1,
+      "candidates": 7,
+      "errors": []
+    },
+    {
+      "style": "fluent",
+      "stages": 2,
+      "coldSemanticMs": 344.81,
+      "editedCompletionMs": 164.41,
+      "warmCompletionMs": 0.37,
+      "candidates": 7,
+      "errors": []
+    },
+    {
+      "style": "fluent",
+      "stages": 5,
+      "coldSemanticMs": 380.21,
+      "editedCompletionMs": 177.33,
+      "warmCompletionMs": 0.47,
+      "candidates": 7,
+      "errors": []
+    },
+    {
+      "style": "fluent",
+      "stages": 10,
+      "coldSemanticMs": 375.71,
+      "editedCompletionMs": 180.09,
+      "warmCompletionMs": 0.42,
+      "candidates": 7,
+      "errors": []
+    },
+    {
+      "style": "fluent",
+      "stages": 20,
+      "coldSemanticMs": 352.38,
+      "editedCompletionMs": 196.57,
+      "warmCompletionMs": 0.42,
+      "candidates": 7,
+      "errors": []
+    }
+  ]
+}
