@@ -1,13 +1,13 @@
 ---
 
 title: See the type safety
-description: Inspect inferred results and parameters and explore mistakes TypeScript catches.
+description: Inspect projected and narrowed result shapes and the errors TypeScript catches.
 order: 25
 ---
 
-Hover over variables and function arguments to inspect their types. These blocks are checked while building the site using the actual library declarations.
+Hover variables in these examples to see types inferred from the collection, stages, and supplied values. The site checks each block against the public package declarations.
 
-## The expression determines the result
+## Projection and equality change results
 
 ```ts twoslash
 import { createQuery } from 'typed-natural-query';
@@ -17,24 +17,18 @@ interface Product {
   category: 'audio' | 'desk';
   price: number;
 }
-
-const products: Product[] = [{ name: 'Studio headphones', category: 'audio', price: 129 }];
-const query = createQuery({ collection: products, grammar: 'natural' });
-const matches = query('where category is audio');
+const products: Product[] = [{ name: 'Headphones', category: 'audio', price: 129 }];
+const query = createQuery({ collection: products });
+const rows = query("select name, category where category = 'audio'");
 //    ^?
-const first = query('first where price is at most 150');
+const first = query('first where category = $category', { where: { category: 'audio' } });
 //    ^?
-const exists = query('any where category is audio');
-//    ^?
-const absent = query('none where category is desk');
-//    ^?
+const exists = query('any where price > 100');
 ```
 
-`matches` is `Product[]`, `first` is `Product | undefined`, and the existence checks are booleans. The item type is preserved; the condition does not refine the returned `category` property.
+`rows` contains only `name` and `category`, with `category` narrowed to `'audio'`. `first` preserves source properties and may be undefined. Literal and parameter equality also narrow discriminated unions without losing correlations between fields. Numeric ordering preserves the field's numeric type. A widened parameter keeps the possibilities of its declared type; optional filters do not narrow when their value might be skipped.
 
-## Words and arguments are checked together
-
-These deliberate errors are verified with `@ts-expect-error`. Compare them with the valid call's hover types.
+## Words and options are checked together
 
 ```ts twoslash
 import { createQuery } from 'typed-natural-query';
@@ -43,57 +37,23 @@ interface Product {
   category: 'audio' | 'desk';
   price: number;
 }
-
-const products: Product[] = [{ category: 'audio', price: 129 }];
-const query = createQuery({ collection: products, grammar: 'natural' });
-query('where price is at most $budget', { budget: 150 });
-
-// @ts-expect-error — this operator requires a numeric budget.
-query('where price is at most $budget', { budget: '150' });
-
-// @ts-expect-error — category only accepts audio or desk.
-query('where category is clothing');
-
-// @ts-expect-error — rating is not a Product field.
-query('where rating is 5');
-
-// @ts-expect-error — the expression references no parameters.
-query('all', { budget: 150 });
+const products: Product[] = [];
+const query = createQuery({ collection: products });
+query('where price > $minimum', { where: { minimum: 100 } });
+// @ts-expect-error Numeric comparisons require numbers.
+query('where price > $minimum', { where: { minimum: '100' } });
+// @ts-expect-error Category has a finite vocabulary.
+query("where category = 'clothing'");
+// @ts-expect-error Projection dropped category.
+query.select('price').where("category = 'audio'");
+// @ts-expect-error Parameter-free execution accepts no options.
+query('all', { where: { minimum: 100 } });
 ```
 
-Keep expressions concrete. Widened strings, unfinished expressions, and unresolved interpolations are rejected. Put changing values into parameters rather than constructing text.
+Keep expressions complete and literal. Incomplete text can offer suggestions while editing, but it cannot execute. Arbitrary strings, expression unions that have not been narrowed, and unresolved interpolation are rejected. Original field types cannot be reconstructed at runtime from empty collections.
 
-## Carry types into your own APIs
+## Let factories carry the contract
 
-A bound source definition is either the collection type or a configuration containing `collection` and any `extras`.
+Prefer inferred factory results for application helpers. Export a prepared pipeline, or use `ReturnType<typeof yourFactory>` when a helper needs its exact type. `QueryConfiguration`, `CollectionConfiguration`, `RegistryConfiguration`, and `QuerySource` describe configuration; `Pipeline`, `PipelineQuery`, `PipelineDefinition`, and `PipelineRegistry` describe the pipeline surface. Exact signatures are in the [generated reference](./reference.md).
 
-```ts twoslash
-import type {
-  BoundQuery,
-  CheckedQuery,
-  Collection,
-  CollectionItem,
-  QueryExpression,
-  QueryParameters,
-  QueryResult,
-} from 'typed-natural-query';
-
-interface Product {
-  price: number;
-}
-
-type Definition = { collection: Product[] };
-type Parameters = QueryParameters<Definition, 'where price is at most $budget'>;
-//   ^?
-type Result = QueryResult<Definition, 'first where price is at most $budget'>;
-//   ^?
-type Checked = CheckedQuery<Definition, 'where price is at most $budget'>;
-type Query = BoundQuery<Definition>;
-type Item = CollectionItem<Product[]>;
-type Source = Collection;
-type OpeningWord = QueryExpression;
-```
-
-`QueryParameters` derives the argument object; `QueryResult` derives the return type; `CheckedQuery` checks the bound grammar. `BoundQuery` describes the callable bound API. `Collection` describes an array or synchronous getter, and `CollectionItem` extracts its row type. `QueryExpression` is the union of bound opening words, not the complete grammar.
-
-For a registry, `ContextQuery<Definitions>` describes the subject-based callable and `QueryRegistry<Definitions>` adds bound plural accessors. Prefer inference from `createQuery`. See [registries](./multiple-collections.md) and the [generated reference](./reference.md).
+The older `BoundQuery`, `QueryParameters`, `QueryResult`, and related natural-query helpers describe the compatibility grammar. They are not aliases for the default pipeline types. Use [reusable definitions](./reusable-queries.md) to capture a shape before selecting data, and [parameters](./parameters-and-predicates.md) for dependent projection values.

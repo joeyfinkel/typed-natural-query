@@ -66,6 +66,6 @@ Keep expressions literal so TypeScript can inspect their words. An arbitrary `st
 
 ## 4. Choose a result
 
-In the same file, try `query("first where category = 'audio'")` for `Product | undefined`, `query('any where stock > 0')` for `boolean`, or `query('all')` for `Product[]`. The same result operations apply after projection to its current output shape.
+In the same file, try `query("first where category = 'audio'")` for a product with category narrowed to audio, or undefined, `query('any where stock > 0')` for `boolean`, or `query('all')` for `Product[]`. The same result operations apply after projection to its current output shape.
 
 Continue with [the mental model](./concepts.md), [inspect the type safety](./type-safety.md), then [add predicates and parameters](./parameters-and-predicates.md).

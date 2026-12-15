@@ -1,39 +1,45 @@
 ---
 
-title: How the words get their types
-description: Understand collections, checked expressions, inferred results, and runtime evaluation.
+title: How query stages work
+description: Understand source rows, changing output shapes, immutable branches, and execution.
 order: 20
 ---
 
-How can a string know the shape of your data? `createQuery` carries a collection's item type into a function whose argument is checked against the query grammar. The string stays readable while the type system constrains its words.
+A query carries two shapes: the original input and the rows produced by its latest stage. Each stage reads the preceding stage's output, so projecting before filtering can change which fields a filter can use.
 
-## Collection → vocabulary → result
+## Sources and stages
 
-A collection is a readonly or mutable array of objects, or a synchronous getter returning one. A bound query selects that collection before you write the expression. A registry selects from multiple named collections.
+A source is a mutable or readonly array of objects, or a synchronous getter returning one. `createQuery({ collection })` binds one source; `createQuery({ sources })` registers named sources. A definition made with `defineQuery` supplies an input shape without selecting data yet.
 
-The item type supplies field names, compatible operators, and literal values. An **extra** is a named boolean predicate that adds domain vocabulary. For example, `inStock` can stand for `product.stock > 0`. Extras do not change the item type.
+`where` filters rows. `select` constructs new objects from fields, aliases, scalar literals, parameters, and `coalesce` expressions. Another `where` sees only that output. Dropped fields are unavailable, and aliases become visible in subsequent stages, not in other entries of the same projection.
 
-| Bound expression             | Result                              |
-| ---------------------------- | ----------------------------------- |
-| `all` or `where ...`         | Array of matching items             |
-| `first` or `first where ...` | First matching item, or `undefined` |
-| `any` or `any where ...`     | Whether a match exists              |
-| `none` or `none where ...`   | Whether no matches exist            |
+For example, `select name as title, price where price > 100 select title` creates `{ title, price }` objects, filters them, then returns `{ title }` objects. The source rows and collection are not mutated.
 
-Filtering preserves the collection's item type. It does not narrow a union of item types into a new return type based on the condition.
+## Strings and fluent branches
 
-## Editing time and execution time
+A complete string and a fluent chain describe the same ordered stages. Direct bound calls execute strings; `.build(...)`, `.select(...)`, and `.where(...)` prepare immutable branches. `.run(...)` executes a prepared branch. A reusable definition accepts the original collection when it executes, even after its output shape changes.
 
-TypeScript checks literal expressions incrementally and infers `$parameter` arguments. It rejects unknown words and incompatible argument types before execution. Narrow expression unions before calling; broad strings and unresolved interpolation cannot be checked as complete queries.
+Preparing a branch does not read a collection getter or invoke predicates. Execution reads the getter once and evaluates each entire stage before the next. A result operation runs after all stages; `first` and existence checks do not suppress errors from later rows in an upstream stage.
 
-At execution, the library parses the expression, validates parameters, reads the collection, and evaluates matches. A getter runs at query execution time, so later calls can see updated data. Calls are synchronous. Rows must be objects and arrays must be dense; primitive rows and sparse arrays fail evaluation.
+| Result operation            | Result                            |
+| --------------------------- | --------------------------------- |
+| Ordinary execution or `all` | Current output rows               |
+| `first`                     | Current output row or `undefined` |
+| `any`                       | Whether any output rows remain    |
+| `none`                      | Whether no output rows remain     |
 
-Runtime checks cannot recover erased TypeScript declarations or literal unions from an empty collection. This language is for querying collections, not validating arbitrary external data.
+Prefix operations work in strings, such as `first where price > 100 select name`. Prepared terminal methods return execution-only callables: `.select('name').first().run()` executes a bound query. Trailing string terminals are not supported.
 
-## What the language covers
+## Types and values
 
-The current language combines extras, their `not` form, field comparisons, and `and`. Immutable builders compose the same flat conditions. It does not implement `or`, sorting, projection, nested field traversal, joins, asynchronous sources, or custom operator overrides. Use it for synchronous in-memory selection where this vocabulary fits.
+TypeScript checks literal expressions and infers namespaced execution options. Projection changes the inferred object shape. Equality with a literal or supplied parameter narrows property values and preserves discriminated-union correlations. Optional filters stay broad when their parameter might be absent or undefined.
 
-See [type inference examples](./type-safety.md), [field operators](./operators.md), and [registries](./multiple-collections.md). The [generated reference](./reference.md) records public declarations.
+Parameters are validated and snapshotted before the source is read. Results and parameter values are never cached. Runtime parsing cannot recover erased TypeScript declarations from empty input. Validate external data before querying it; keep expressions literal rather than building query text dynamically.
 
-To share filters across helpers and collections, use [reusable definitions and builders](./reusable-queries.md). To inspect queries in a React application, enable [query devtools](./devtools.md).
+## Supported language
+
+Pipelines support repeated `where` and `select`, strict equality `=`, numeric `>`, named source predicates and their `not` form, and nested `coalesce` projections. Predicates receive original source rows and are available only before projection. Sorting, grouping, `and`/`or`, joins, asynchronous sources, and arbitrary function calls are not implemented.
+
+The deprecated `grammar: 'natural'` configuration selects the earlier language with flat parameter objects. These guides teach the default pipeline API; its namespaced options and fluent methods should not be mixed with natural expressions.
+
+Continue with [type inference](./type-safety.md), [parameters and predicates](./parameters-and-predicates.md), or [reusable pipelines](./reusable-queries.md).

@@ -19,25 +19,24 @@ const queries = createQuery({
     product: products,
     person: { collection: people, plural: 'people' },
   },
-  grammar: 'natural',
 });
-const affordable = queries.products('where price is at most 150');
-const person = queries.people('first where active is true');
+const premium = queries.products('where price > 100');
+const person = queries.people('first where active = true');
 //    ^?
-const exists = queries('any products where price is at most 150');
-console.log(affordable, person, exists);
+const exists = queries('any products where price > 100');
+console.log(premium, person, exists);
 ```
 
 The default plural is the singular key followed by `s`. Provide a literal `plural` override for irregular or invariant names. Configured sources may also supply `extras`, inferred from their sibling collection, as shown in [the predicate guide](./parameters-and-predicates.md).
 
 ## Select the subject in the string
 
-The registry is callable. Start with the plural name for an array (`products where ...`), `first` and the singular name for an item (`first product where ...`), or `any` / `no` and the plural for a boolean (`no products where ...`). Each form also works without a `where` clause.
+The registry is callable. Start with the plural name for an array (`products where ...`), `first` and the singular name for an item (`first product where ...`), or `any` / `none` and the plural for a boolean (`none products where ...`). Each form also works without a `where` clause.
 
-Bound accessors use `none`; subject-based expressions use `no`. Both forms share parameter validation and execution.
+Bound accessors and subject-based expressions both use `none`. Both forms share parameter validation, projection, and result operations.
 
 ## Keep names known
 
-Only guaranteed literal names are exposed through typed accessors. Narrow conditional definitions with different effective plurals before selecting an accessor. Optional extras do not guarantee predicate vocabulary.
+Only guaranteed literal names are exposed through typed accessors. Narrow conditional definitions with different effective plurals before registration. Optional extras do not guarantee predicate vocabulary.
 
 Pass named definitions under `sources`. Provide exactly one of `collection` or `sources` in the configuration. Registry names stay inside `sources`, so a source named `collection` cannot change the binding form. Invalid registrations throw `QueryRegistrationError`; see [errors](./errors.md).

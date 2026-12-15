@@ -1,17 +1,15 @@
 ---
 
-title: Reuse filters across collections
-description: Infer a query vocabulary from a schema and share immutable filters between helpers.
+title: Reuse and branch pipelines
+description: Infer a reusable input shape, compose immutable stages, and execute against changing collections.
 order: 35
 ---
 
-When several helpers repeat the same conditions, define their vocabulary once and prepare a shared query function. This guide assumes you can already [bind a collection](./getting-started.md) and [supply parameters](./parameters-and-predicates.md).
+Define an input shape once when several helpers need the same filters or projections. A reusable definition prepares stages before you supply data. For a collection already selected by `createQuery`, the same stages execute with options only.
 
-## Infer the vocabulary from a schema
+## Infer the input from a schema
 
-Pass an item schema as `input` and optional boolean predicates as `extras`. This example imports Zod; any Standard Schema with an object output can supply the shape.
-
-If you choose Zod for the example, install it first:
+The `input` option accepts a Standard Schema whose output is an object. This example uses Zod; install it if you choose that schema package.
 
 ```npm
 npm i zod@4
@@ -33,50 +31,57 @@ bun add zod@4
 import { z } from 'zod';
 import { defineQuery } from 'typed-natural-query';
 
-const partSchema = z.object({
-  id: z.number(),
-  archived: z.boolean(),
-  kind: z.enum(['web', 'backend']),
-});
-const partQueries = defineQuery({ input: partSchema, extras: { open: (part) => !part.archived }, grammar: 'natural' });
+const schema = z.object({ id: z.number(), archived: z.boolean(), kind: z.enum(['web', 'backend']) });
 const parts = [{ id: 1, archived: false, kind: 'web' as const, title: 'Website' }];
-const first = partQueries.on(parts)('first where open');
+const definitions = defineQuery({ input: schema, extras: { open: (part) => !part.archived } });
+const open = definitions.where('open');
+const first = open.on(parts).first().run();
 //    ^?
 ```
 
-The schema's output supplies the checking shape and the extras' item type. Results retain the collection's subtype, including `title` here. Collections must already contain schema output values: defining a query does not validate, coerce, or transform rows. Validate external input before querying it.
+The schema supplies the input type; querying does not validate or transform source rows with it. Collections must already contain output values. Before projection, results preserve additional collection properties such as `title`.
 
-The earlier `defineQuery<Shape>()(options)` form remains available when you already have a TypeScript shape and do not use a schema.
+If you already have an interface, use `defineQuery<Shape>()()` instead. Supply predicates in the second call when needed: `defineQuery<Shape>()({ extras: ... })`.
 
-## Prepare reusable query functions
-
-Continue the preceding example. Set the result operation in the prepared expression, then pass data when you execute the returned function.
+## Branch without changing the base
 
 ```ts twoslash
-import { z } from 'zod';
 import { defineQuery } from 'typed-natural-query';
-const partSchema = z.object({ id: z.number(), archived: z.boolean(), kind: z.enum(['web', 'backend']) });
-const partQueries = defineQuery({ input: partSchema, extras: { open: (part) => !part.archived }, grammar: 'natural' });
-// ---cut---
-const webApp = partQueries.build('first where open and kind is web');
-const selectedWebApp = webApp('and id is $id?');
-const parts = [{ id: 1, archived: false, kind: 'web' as const, title: 'Website' }];
-const first = webApp(parts);
+
+interface Part {
+  id: number;
+  kind: 'web' | 'backend';
+  title: string | null;
+}
+const definitions = defineQuery<Part>()();
+const base = definitions.select('id, kind, coalesce(title, $fallback) as title');
+const backend = base.where("kind = 'backend'");
+const web = base.where("kind = 'web'");
+const parts: Part[] = [{ id: 1, kind: 'backend', title: null }];
+const rows = backend.run(parts, { select: { fallback: 'Untitled' } });
 //    ^?
-const selected = selectedWebApp(parts, { id: 1 });
+const first = web.first().run(parts, { select: { fallback: 'Untitled' } });
+```
+
+`base`, `backend`, and `web` are independent immutable branches. Selected aliases supply later field vocabulary; dropped fields cannot be referenced. Original input data is still required at execution. The `.first()`, `.any()`, and `.none()` methods prepare execution-only terminals rather than reading data during construction.
+
+## Prepare strings or bind data
+
+```ts twoslash
+import { createQuery } from 'typed-natural-query';
+
+const parts = [{ id: 1, kind: 'backend', title: 'API' }];
+const query = createQuery({ collection: parts });
+const prepared = query.build('select id, title')('where id = $id');
+const rows = prepared.run({ where: { id: 1 } });
+const same = query('select id, title where id = $id', { where: { id: 1 } });
+const first = query.select('id, title').where('id = $id').first();
+const row = first({ where: { id: 1 } });
 //    ^?
 ```
 
-Calling a prepared query with a string returns a new refinement. Calling it with a collection executes it. The original query stays unchanged, and the result operation remains fixed across refinements. Results preserve the supplied collection's subtype, including inside functions generic over the definition's shape.
+String refinements append complete stages, using the same grammar as direct calls. The method names supply their keywords, so `.where('id = $id')` takes a condition body. `.build('first where ...')` also supports a prefix result operation. Trailing result words and `and` continuations are not implemented; append another `where` instead.
 
-The optional `$id?` condition matches every item when omitted or undefined. Null is not a skip value. Parameters from every refinement accumulate: required keys must be supplied, extra keys are rejected, and incompatible repeated uses are type errors.
+Required options accumulate across stages even after their fields are dropped. Getters are read once per execution, and preparing a branch reads no data. Evaluation is eager across stages, including before result operations; do not use `first` to avoid a failing predicate on a later row.
 
-## Extend conditions and choose the result shape
-
-Use `and` to extend existing conditions. If the base has no conditions, start with `where`: `partQueries.build('first')('where open')`. Keep strings complete and literal, just as with ordinary queries. Put dynamic values in the parameter object instead of interpolating them into the expression.
-
-Prepare any existing result operation. `all` and `where ...` produce arrays; `first` produces an item or undefined; `any` and `none` produce booleans. Refinements add conditions and cannot replace that operation. Prepare a separate query when you need another result shape.
-
-Bound queries already have a collection selected. For example, `createQuery({ collection: parts, grammar: 'natural' }).build('first where kind is web')()` executes without a collection argument. A parameterized bound query takes its parameter object directly: `createQuery({ collection: parts, grammar: 'natural' }).build('first where id is $id')({ id: 1 })`. Registry accessors support the same calls. Getters run only at execution, and prepared expressions are parsed once rather than on each call.
-
-This increment supports the existing flat string grammar. Correlated callbacks, nested scopes, field references, and operator overrides remain unsupported. See [operators](./operators.md) for field compatibility and [query devtools](./devtools.md) to inspect executions.
+Continue with [operator and expression syntax](./operators.md), [parameters](./parameters-and-predicates.md), or [query devtools](./devtools.md).

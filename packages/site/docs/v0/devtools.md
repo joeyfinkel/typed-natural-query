@@ -72,7 +72,7 @@ import { createQuery } from 'typed-natural-query';
 import { createQueryDevtools } from 'typed-natural-query/devtools';
 
 const inspection = createQueryDevtools();
-const query = inspection.run(() => createQuery({ collection: [{ id: 1 }], grammar: 'natural' }));
+const query = inspection.run(() => createQuery({ collection: [{ id: 1 }] }));
 query('first');
 const snapshot = inspection.getSnapshot();
 //    ^?

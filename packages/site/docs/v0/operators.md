@@ -1,34 +1,49 @@
 ---
 
-title: Match fields and values
-description: Choose field operators, quote text, and handle absent values deliberately.
+title: Match and project field values
+description: Choose comparisons, quote identifiers and literals, and fill nullish values with coalesce.
 order: 40
 ---
 
-Choose an operator that fits the field type. This language reference uses example field names; replace them with fields from your own collection.
+Use comparisons in `where` and value expressions in `select`. Both read fields from the current stage, including aliases produced by an earlier projection.
 
-## Field operators
+## Comparisons
 
-| Field type              | Operators                                                      | Example condition         |
-| ----------------------- | -------------------------------------------------------------- | ------------------------- |
-| String, number, boolean | `is`, `is not`                                                 | `stock is not 0`          |
-| String                  | `contains`, `starts with`, `ends with`                         | `name starts with Studio` |
-| Number                  | `is greater than`, `is less than`, `is at least`, `is at most` | `price is at most 150`    |
-| Primitive array         | `contains`, `does not contain`                                 | `tags contains audio`     |
-| Array                   | `is empty`, `is not empty`                                     | `tags is not empty`       |
-| Nullable field          | `is null`, `is not null`                                       | `discount is null`        |
-| Optional field          | `is undefined`, `is not undefined`                             | `discount is undefined`   |
+| Operator | Meaning                          | Example            |
+| -------- | -------------------------------- | ------------------ |
+| `=`      | Strict equality without coercion | `kind = 'backend'` |
+| `>`      | Finite numeric comparison        | `price > $minimum` |
 
-Value comparisons, including negative comparisons, do not match null or missing values. Absence checks distinguish `null` from `undefined`.
+Equality distinguishes null from undefined. It does not coerce text into numbers or implement three-valued logic. Numeric comparisons require finite numeric operands. Add another `where` for another condition; `and`, `or`, `is`, inequality, string matching, and array membership are not pipeline operators.
 
-## Literal values
+## Quoting and aliases
 
-Strings may be bare or quoted with either quote style. Quote values with spaces, reserved words, or dots. Quoted text supports escaped quotes, backslashes, and `\n`, `\r`, and `\t`. Booleans are `true` and `false`. Numbers use finite decimal syntax with an optional minus; exponents and a leading plus are unsupported.
+Text literals use single quotes: `'backend'`. Double quotes identify fields and aliases, including reserved names or names containing spaces: `select "where" as "group name"`. Escapes support quotes, backslashes, `\n`, `\r`, and `\t`. Quoting `'$name'` produces text, while `$name` references a parameter.
 
-Names and keywords are case-sensitive. Repeated and surrounding whitespace is accepted. `$name` references a parameter; quoted `'$name'` is text.
+Keywords are case-sensitive. Whitespace and line breaks separate words; commas separate projection entries. Field names must be available on the incoming row. Aliases require `as`, and duplicate output names are rejected. Parameters and literal constants in a projection also require aliases. Numeric literals use finite decimal syntax with an optional minus; exponent and leading-plus notation are unsupported.
 
-## Conjunctions and predicates
+## Fill a missing value
 
-Combine conditions with `and`. Every condition must match. Use an extra by its registered name, or negate it with `not`. For field comparisons, use the corresponding negative operator rather than `not`.
+```ts twoslash
+import { createQuery } from 'typed-natural-query';
 
-See [parameters and predicates](./parameters-and-predicates.md) for runnable examples and the [generated reference](./reference.md) for query declarations.
+interface Product {
+  name: string;
+  caption: string | null;
+  shortName?: string;
+}
+
+const products: Product[] = [{ name: 'Headphones', caption: null }];
+const query = createQuery({ collection: products });
+const rows = query('select name, coalesce(caption, coalesce(shortName, $fallback)) as caption', {
+  select: { fallback: 'No description' },
+});
+rows;
+//^?
+```
+
+`coalesce` takes at least two arguments and returns the first value that is neither null nor undefined. It reads arguments from left to right and stops after a non-nullish result, so an unused field getter is not evaluated. False, zero, and empty text are retained. If every argument is nullish, the final argument's value is returned.
+
+Arguments can be fields, scalar literals, required parameters, or nested `coalesce` calls. All referenced parameters must be supplied even when a fallback is not evaluated. The inferred result follows the possible fallback paths and supplied parameter types. Completion suggestions include incoming fields, nested calls, and the `as` boundary after a complete expression. Arbitrary functions and arithmetic are not supported.
+
+Use [parameters](./parameters-and-predicates.md) for dynamic values and [reusable pipelines](./reusable-queries.md) for shared projections.
