@@ -32,6 +32,8 @@ Runtime checks cannot recover erased TypeScript declarations or literal unions f
 
 ## What the language covers
 
-The current language combines extras, their `not` form, field comparisons, and `and`. It does not implement `or`, sorting, projection, nested field traversal, joins, asynchronous sources, custom operators, or `query.builder`. Use it for synchronous in-memory selection where this vocabulary fits.
+The current language combines extras, their `not` form, field comparisons, and `and`. Immutable builders compose the same flat conditions. It does not implement `or`, sorting, projection, nested field traversal, joins, asynchronous sources, or custom operator overrides. Use it for synchronous in-memory selection where this vocabulary fits.
 
 See [type inference examples](./type-safety.md), [field operators](./operators.md), and [registries](./multiple-collections.md). The [generated reference](./reference.md) records public declarations.
+
+To share filters across helpers and collections, use [reusable definitions and builders](./reusable-queries.md). To inspect queries in a React application, enable [query devtools](./devtools.md).

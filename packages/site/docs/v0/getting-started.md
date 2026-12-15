@@ -29,7 +29,7 @@ bun add typed-natural-query
 
 :::
 
-The library is experimental. This site documents the current 0.3 API; nesting, custom operators, and a query builder are not implemented.
+The library is experimental. It supports checked strings and flat immutable builders; correlated nesting and custom operator overrides are not implemented.
 
 ## 2. Bind your collection
 

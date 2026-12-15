@@ -32,10 +32,12 @@
     "markdown-it": "^15.0.3",
     "shiki": "1.29.2",
     "tailwindcss": "^4.3.5",
+    "typed-natural-query-devtools": "workspace:*",
     "typedoc": "^0.28.20",
     "typedoc-plugin-markdown": "^4.14.1",
     "typescript": "^6.0.3",
-    "wrangler": "^4.173.1"
+    "wrangler": "^4.173.1",
+    "zod": "4.6.7"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",
