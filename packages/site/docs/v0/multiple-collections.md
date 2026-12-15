@@ -14,10 +14,13 @@ import { createQuery } from 'typed-natural-query';
 
 const products = [{ name: 'Studio headphones', price: 129 }];
 const people = [{ name: 'Sam', active: true }];
-const queries = createQuery({ sources: {
+const queries = createQuery({
+  sources: {
     product: products,
     person: { collection: people, plural: 'people' },
-  }, grammar: 'natural' });
+  },
+  grammar: 'natural',
+});
 const affordable = queries.products('where price is at most 150');
 const person = queries.people('first where active is true');
 //    ^?

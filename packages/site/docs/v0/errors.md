@@ -12,9 +12,12 @@ Catch exported error classes when a collection getter, predicate, or runtime inp
 ```ts twoslash
 import { createQuery, QueryEvaluationError } from 'typed-natural-query';
 
-const query = createQuery({ collection: (): { price: number }[] => {
+const query = createQuery({
+  collection: (): { price: number }[] => {
     throw new Error('Collection unavailable');
-  }, grammar: 'natural' });
+  },
+  grammar: 'natural',
+});
 
 try {
   query('all');

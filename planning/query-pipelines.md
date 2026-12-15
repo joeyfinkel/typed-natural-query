@@ -32,22 +32,15 @@ Clause keywords delimit stages; no pipe operators or other stage separators are 
 
 ```ts
 const query = createQuery({ collection: parts });
-const rows = query(
-  'select id, kind, archived as hidden where hidden = false select id, kind',
-);
+const rows = query('select id, kind, archived as hidden where hidden = false select id, kind');
 
-const sameRows = partQueries.on(parts)(
-  'select id, kind, archived as hidden where hidden = false select id, kind',
-);
+const sameRows = partQueries.on(parts)('select id, kind, archived as hidden where hidden = false select id, kind');
 ```
 
 Registry bound accessors support the same expression. Subject-based registry calls must also support pipelines after source selection; retain their existing source-selection rules and settle the exact header syntax at the compatibility gate. New terminal and projection semantics must not depend on which public source-selection form was used.
 
 ```ts
-const visibleParts = partQueries
-  .build('select id, kind, archived as hidden')
-  ('where hidden = false')
-  ('select id, kind');
+const visibleParts = partQueries.build('select id, kind, archived as hidden')('where hidden = false')('select id, kind');
 
 const rows = visibleParts(parts);
 // Array<{ id: number; kind: 'web' | 'backend' }>
@@ -58,9 +51,9 @@ Each clause adds a stage. Another `where` adds another filter; `and` can continu
 A prepared string may contain multiple keyword-delimited stages, using exactly the same parser as a direct call. One HOF refinement can append one or more complete stages. Repeated calls are a convenience for reuse and branching, not a requirement for expressing a pipeline.
 
 ```ts
-const diagnostics = executionQueries
-  .build('where status = $status')
-  ('select $kind as kind, at, expression as title, coalesce(error, $fallback) as detail');
+const diagnostics = executionQueries.build('where status = $status')(
+  'select $kind as kind, at, expression as title, coalesce(error, $fallback) as detail',
+);
 
 const rows = diagnostics(executions, {
   where: { status: 'error' },
@@ -83,9 +76,7 @@ const visibleParts = partQueries
 
 visibleParts.run(parts);
 
-const bound = partQueries.on(parts)
-  .where('archived = false')
-  .select('id, kind');
+const bound = partQueries.on(parts).where('archived = false').select('id, kind');
 
 bound.run();
 ```
@@ -118,9 +109,7 @@ Optional filter parameters retain the current `$name?` behavior: `undefined` ski
 The hardest inference case must be proved before finalizing the grammar:
 
 ```ts
-const projected = partQueries
-  .build('select id, $label as label')
-  ('where label = $expected');
+const projected = partQueries.build('select id, $label as label')('where label = $expected');
 
 projected(parts, {
   select: { label: 'app' },
@@ -157,14 +146,17 @@ Add grouping after projection and sorting are proven. `group by` establishes a g
 Use `select` for grouped output, matching ordinary projection and the fluent `.groupBy(...).select(...)` form:
 
 ```ts
-query(`
+query(
+  `
   where archived = false
   group by kind
   select kind, count() as total
   where total > $minimum
   order by total desc
   select kind, total
-`, { where: { minimum: 1 } });
+`,
+  { where: { minimum: 1 } },
+);
 ```
 
 `select` is the agreed keyword; do not introduce `aggregate`, `summarize`, `with`, or `compute` clauses for this purpose. The grouped intermediate state permits grouping keys and aggregate expressions in its projection; aggregate expressions can read group members, and later stages operate on ordinary projected rows. Decide whether unresolved grouped states can execute and how they appear in devtools; do not expose an accidental internal group representation. Group-state completions must distinguish valid grouped expressions from ordinary per-row expressions.
