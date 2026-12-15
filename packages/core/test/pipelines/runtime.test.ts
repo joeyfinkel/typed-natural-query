@@ -37,7 +37,7 @@ it('evaluates nested coalesce lazily and preserves falsy values and projected al
   ];
   const query = createQuery({ collection: rows });
   const expected = [{ label: 'fallback' }, { label: 'fallback' }, { label: '' }, { label: 0 }, { label: false }];
-  
+
   expect(query('select coalesce(value, coalesce(null, $fallback)) as label', { select: { fallback: 'fallback' } })).toEqual(expected);
   expect(query.select('coalesce(value, $fallback) as label').run({ select: { fallback: 'fallback' } })).toEqual(expected);
   expect(
