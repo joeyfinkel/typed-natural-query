@@ -73,7 +73,7 @@ IntelliSense starts with `where`, `all`, `first`, `any`, and `none`, then follow
 
 Runtime registration, syntax, parameter, and evaluation failures use the exported `QueryError` family from `@jfdevelops/create-error`. Original source and predicate failure causes are retained. Syntax errors refer to the caller's source-free expression. Runtime parsing cannot reconstruct erased TypeScript fields or literal unions from empty collections.
 
-Collection-specific operator overrides, correlated nested scopes, and `query.builder` remain required future layers; their API examples in the planning docs are not implemented exports.
+Collection-specific operator overrides and correlated nested scopes remain future layers. The builder currently supports the same flat conditions as string queries.
 
 ## Reusable definitions
 
@@ -81,14 +81,13 @@ Define a vocabulary once, then bind collections with `on`. Queries are checked a
 
 ```ts
 import { defineQuery } from 'typed-natural-query';
+import { z } from 'zod';
 
-interface Part {
-  id: number;
-  archived: boolean;
-  kind: 'web' | 'backend';
-}
+const partSchema = z.object({ id: z.number(), archived: z.boolean(), kind: z.enum(['web', 'backend']) });
+type Part = z.output<typeof partSchema>;
 
-const partQueries = defineQuery<Part>()({
+const partQueries = defineQuery({
+  input: partSchema,
   extras: { open: (part) => !part.archived },
 });
 
@@ -96,6 +95,45 @@ function selectedPart<T extends Part>(parts: readonly T[], id?: number): T | und
   return partQueries.on(parts)('first where open and id is $id?', { id });
 }
 ```
+
+`input` accepts any Standard Schema with an object output. Its output type supplies the item shape, extras, field operators, and parameters without an explicit generic. Collections must already contain output values: filtering does not validate or transform them with the schema. The earlier `defineQuery<Part>()(options)` form remains supported.
+
+## Reusable builders
+
+Prepare the result operation and conditions once, then execute the returned function with a collection. Calling it with an additional typed string returns an immutable refinement of the previous query.
+
+```ts
+const webApp = partQueries.build('first where open and kind is web');
+const selectedWebApp = webApp('and id is $id?');
+
+webApp(parts);
+selectedWebApp(parts, { id: 1 });
+```
+
+The base query remains unchanged. Conditions continue with `and`; an unfiltered prepared query starts its conditions with `where`. The result operation stays fixed, and all accumulated parameters are checked when you execute:
+
+```ts
+const firstPart = partQueries.build('first');
+const firstWebApp = firstPart('where open and kind is web');
+firstWebApp([]);
+```
+
+Prepare any existing operation: `all` or `where ...` returns an array, `first` returns an item or undefined, and `any`/`none` return booleans. Existing bound queries and registry accessors also expose `build`; their returned functions already have data selected, for example `createQuery(parts).build('first where kind is web')()`. Put dynamic values in `$parameters`, not interpolated strings. Extra keys and incompatible repeated parameter uses remain errors. Correlated scopes and operator overrides are not implemented yet.
+
+## Query inspection
+
+Enable framework-independent discovery from `typed-natural-query/devtools`, then mount the optional `typed-natural-query-devtools` React inspector. It uses the jfdevelops devtools kit. Core queries do not depend on React.
+
+```ts
+import { enableQueryDevtools } from 'typed-natural-query/devtools';
+
+// Run in the browser's development bootstrap, before queries execute.
+const inspection = enableQueryDevtools({ maxQueries: 100, maxExecutions: 200 });
+```
+
+Capture is opt-in and disabled by default in production. Shared discovery is browser-only; server code can use `createQueryDevtools()` and its synchronous `run` scope for explicitly isolated inspection. History contains bounded textual previews rather than live application objects. Accessors are not evaluated for previews. `captureValues: false` records metadata and timing only. `clear()` releases history; `dispose()` also stops observation and removes subscriptions. Observations begin when capture is enabled; earlier executions cannot be reconstructed.
+
+Isolated stores use the same development default. Use `createQueryDevtools({ enabled: true })` only when intentionally inspecting a production runtime; server stores should remain local to a request and be disposed afterward.
 
 ## Using with React
 

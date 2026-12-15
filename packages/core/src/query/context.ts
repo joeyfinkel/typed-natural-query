@@ -10,21 +10,28 @@ import { registerSources, type RegisteredSource } from './registry.js';
 
 import { ParseCache } from './cache.js';
 
+import { QueryObserver } from '../devtools/observer.js';
+
 /** Owns registered sources and the cache for queries with explicit subjects. */
 export class QueryContext {
   readonly #sources: RegisteredSource[];
   readonly #cache = new ParseCache<ParsedQuery>();
+  readonly #observer: QueryObserver;
 
   /** @param context - Source registry to validate and register. */
   constructor(context: unknown) {
     this.#sources = registerSources(context);
+    this.#observer = new QueryObserver('registry', this.#sources.map((source) => source.plural).join(', '));
   }
 
   bind() {
     const query = this.execute.bind(this);
 
     for (const source of this.#sources) {
-      Object.defineProperty(query, source.plural, { value: bindSource(source), enumerable: true });
+      Object.defineProperty(query, source.plural, {
+        value: bindSource(source, undefined, new QueryObserver('binding', source.name, this.#observer)),
+        enumerable: true,
+      });
     }
 
     return query;
@@ -35,6 +42,10 @@ export class QueryContext {
    * @param args - Parameter arguments forwarded from the callable registry.
    */
   private execute(expression: unknown, ...args: unknown[]) {
+    return this.#observer.execute(expression, args, () => this.evaluate(expression, args));
+  }
+
+  private evaluate(expression: unknown, args: unknown[]) {
     if (typeof expression !== 'string') {
       throw new QuerySyntaxError({ expression, reason: 'Expected a query string.' });
     }

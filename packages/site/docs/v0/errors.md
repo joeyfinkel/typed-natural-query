@@ -45,4 +45,4 @@ Errors expose `code` and structured `context`. Syntax context contains the calle
 
 Check spelling, field type, result prefix, and parameter arguments. Keep the expression a complete literal. Editing states such as `where price` offer completions but cannot execute. Narrow expression unions before calling; do not cast a runtime string into the checked API.
 
-An empty runtime collection cannot reveal erased field declarations or literal unions to the parser. Keep expressions checked at the call site. Nesting, a builder, and custom operators are future layers. See [the mental model](./concepts.md) for the supported scope.
+An empty runtime collection cannot reveal erased field declarations or literal unions to the parser. Keep expressions checked at the call site. Correlated nesting and custom operators are future layers. The flat builder uses the same parameter and evaluation errors as string queries. See [the mental model](./concepts.md) for the supported scope.

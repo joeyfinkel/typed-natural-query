@@ -1,6 +1,6 @@
 import { bindSource } from './bind.js';
 
-import type { BoundQuery } from '../types/bound.js';
+import type { BoundQuery, CheckedBoundQuery } from '../types/bound.js';
 
 import { QueryRegistrationError } from '../errors.js';
 
@@ -10,10 +10,19 @@ import type { ParsedQuery } from '../runtime/parse.js';
 
 import { ParseCache } from './cache.js';
 
+import type { StandardSchemaV1 } from '@standard-schema/spec';
+
+import { QueryObserver } from '../devtools/observer.js';
+
+import { createPreparedQuery } from '../builder/query.js';
+
+import { executeQuery } from '../runtime/execute.js';
+
 /** Owns a reusable vocabulary and its collection-independent parse cache. */
 export class QueryDefinition<Shape extends object, Extras> {
   readonly #source: RegisteredSource;
   readonly #cache = new ParseCache<Omit<ParsedQuery, 'source'>>();
+  readonly #observer: QueryObserver;
 
   /** @param extras - Named predicates to validate and register for this vocabulary. */
   constructor(extras: unknown) {
@@ -24,6 +33,32 @@ export class QueryDefinition<Shape extends object, Extras> {
     }
 
     this.#source = source;
+    this.#observer = new QueryObserver('definition', source.name);
+  }
+
+  /**
+   * Prepare the result operation and conditions once, then refine or execute the returned function.
+   * @param expression - Complete checked expression, such as first where open.
+   * @returns An immutable callable accepting additional conditions or a collection and parameters.
+   */
+  build<const Input extends string>(expression: CheckedBoundQuery<{ collection: readonly Shape[]; extras: Extras }, Input>) {
+    const source = this.#source;
+
+    return createPreparedQuery<{ collection: readonly Shape[]; extras: Extras }, Input>(
+      source,
+      expression,
+      (parsed, text, args) => {
+        const [collection, ...parameters] = args;
+        const observer = new QueryObserver('binding', source.name, this.#observer);
+
+        return observer.execute(text, parameters, () => {
+          this.validateCollection(collection);
+
+          return executeQuery({ source: { ...source, read: () => readCollection(collection, source.name) }, ...parsed }, parameters);
+        });
+      },
+      this.#cache,
+    );
   }
 
   /**
@@ -32,16 +67,22 @@ export class QueryDefinition<Shape extends object, Extras> {
    * @returns A callable query whose results preserve the supplied collection's item subtype.
    */
   on<const Source extends readonly Shape[] | (() => readonly Shape[])>(collection: Source) {
-    if (!Array.isArray(collection) && typeof collection !== 'function') {
-      throw new QueryRegistrationError({ subject: 'source', reason: 'Expected an array or a collection getter.' });
-    }
+    this.validateCollection(collection);
 
     const source = this.#source;
 
-    return bindSource({ ...source, read: () => readCollection(collection, source.name) }, this.#cache) as BoundQuery<
+    const observer = new QueryObserver('binding', source.name, this.#observer);
+
+    return bindSource({ ...source, read: () => readCollection(collection, source.name) }, this.#cache, observer) as BoundQuery<
       { collection: readonly Shape[]; extras: Extras },
       { collection: Source; extras: Extras }
     >;
+  }
+
+  private validateCollection(collection: unknown) {
+    if (!Array.isArray(collection) && typeof collection !== 'function') {
+      throw new QueryRegistrationError({ subject: 'source', reason: 'Expected an array or a collection getter.' });
+    }
   }
 }
 
@@ -50,7 +91,7 @@ export class QueryDefinition<Shape extends object, Extras> {
  * @typeParam Shape - The concrete item shape used to check fields, operators, and parameters.
  * @returns A factory accepting optional extra predicates and returning a reusable query definition.
  */
-export function defineQuery<Shape extends object>() {
+function createDefinitionFactory<Shape extends object>() {
   /** Create a reusable field-only vocabulary. */
   function define(): QueryDefinition<Shape, {}>;
 
@@ -77,4 +118,69 @@ export function defineQuery<Shape extends object>() {
   }
 
   return define;
+}
+
+/**
+ * Infer a reusable vocabulary from an item schema and named predicates.
+ * @param options - An item schema and predicates over its output type. Collections already contain output values; filtering does not run schema validation.
+ * @returns A reusable definition whose bound results preserve the collection's item subtype.
+ */
+export function defineQuery<const Input extends StandardSchemaV1<unknown, object>, const Extras extends Record<string, unknown>>(options: {
+  input: Input;
+  extras: { [Name in keyof Extras]: (item: StandardSchemaV1.InferOutput<Input>) => boolean };
+}): QueryDefinition<StandardSchemaV1.InferOutput<Input>, Extras>;
+
+/**
+ * Infer a field-only vocabulary from an item schema.
+ * @param options - An item schema; collections must contain values of its output type.
+ * @returns A reusable definition without extra predicates.
+ */
+export function defineQuery<const Input extends StandardSchemaV1<unknown, object>>(options: {
+  input: Input;
+  extras?: undefined;
+}): QueryDefinition<StandardSchemaV1.InferOutput<Input>, {}>;
+
+/**
+ * Infer the predicates guaranteed by a schema configuration with optional extras.
+ * @param options - An item schema and optional named predicates over its output type.
+ * @returns A definition whose vocabulary includes only guaranteed predicate names.
+ */
+export function defineQuery<
+  const Input extends StandardSchemaV1<unknown, object>,
+  const Options extends { extras?: Record<string, (item: StandardSchemaV1.InferOutput<Input>) => boolean> },
+>(
+  options: { input: Input } & Options,
+): QueryDefinition<StandardSchemaV1.InferOutput<Input>, Options extends { extras: infer Extras } ? Extras : {}>;
+
+/**
+ * Configure a definition with an explicitly supplied item shape.
+ * @typeParam Shape - The concrete shape used to check queries.
+ * @returns A factory accepting optional named predicates. Prefer the schema-based single-call form for inferred types.
+ */
+export function defineQuery<Shape extends object>(): ReturnType<typeof createDefinitionFactory<Shape>>;
+
+export function defineQuery(options?: unknown): unknown {
+  if (options === undefined) {
+    return createDefinitionFactory();
+  }
+
+  if (typeof options !== 'object' || options === null || Array.isArray(options)) {
+    throw new QueryRegistrationError({ subject: 'source', reason: 'Expected an item schema configuration.' });
+  }
+
+  const input: unknown = Reflect.get(options, 'input');
+  const standard: unknown =
+    (typeof input === 'object' && input !== null) || typeof input === 'function' ? Reflect.get(input, '~standard') : undefined;
+
+  if (
+    typeof standard !== 'object' ||
+    standard === null ||
+    Reflect.get(standard, 'version') !== 1 ||
+    typeof Reflect.get(standard, 'vendor') !== 'string' ||
+    typeof Reflect.get(standard, 'validate') !== 'function'
+  ) {
+    throw new QueryRegistrationError({ subject: 'source', reason: 'Expected a Standard Schema item schema.' });
+  }
+
+  return new QueryDefinition(Reflect.get(options, 'extras'));
 }

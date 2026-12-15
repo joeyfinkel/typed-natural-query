@@ -1,6 +1,6 @@
 # Project goals
 
-Status: the public query model supports subject-based strings and bound source-free strings together. Source registration and filters are implemented; overrides, correlated nesting, and the fluent builder remain required subsequent layers.
+Status: the public query model supports subject-based strings and bound source-free strings together. Source registration and filters are implemented; schema-derived definitions and callable prepared queries are implemented on the current feature branch; overrides and correlated nesting remain subsequent layers.
 
 ## Purpose
 
@@ -112,20 +112,24 @@ An unparenthesized nested condition runs to query end. Use `kind where (...)` wh
 
 Define the canonical outer-reference name for a single-source query before implementing nesting, because no variable or collection name is present in its registration. Deeper ancestor names and shadowing also need explicit rules. Cross-collection joins and quantifiers remain separate deferred features.
 
-## Fluent builder
+## Callable builder
 
-Each bound query must eventually expose `query.builder`, with the source already selected. For registry sources this is `queries.parts.builder`; a redundant `.from(...)` step is no longer needed on the bound builder. Retain the agreed `where`, `and`, `whereNot`, whole operator phrases, and `all`, `first`, `any`, and `none` terminals.
+Prepare a result operation and conditions with `build`, then refine the returned query function with additional typed strings. The operation remains fixed. A reusable definition receives its collection when executed; a bound query or registry accessor already has its source selected.
 
 ```ts
-query.builder.where('open').and('kind', 'is', 'web').all();
-query.builder.where('id', 'is', query.param('id')).first({ id: partId });
-queries.parts.builder
-  .where('open')
-  .and('kind', (kind, parts) => kind.where('id', 'is greater than', parts.field('id')))
-  .all();
+const webApp = partQueries.build('first where open and kind is web');
+const selectedWebApp = webApp('and id is $id?');
+webApp(parts);
+selectedWebApp(parts, { id: partId });
+
+const bound = createQuery(parts).build('first where open');
+bound();
+bound('and id is $id')({ id: partId });
 ```
 
-These are required future API examples, not implemented exports. Chains are immutable. Callback scope handles retain contextual typing; closing a callback returns to the outer scope. Parameters are supplied only at terminal execution when referenced. The builder must share operator overrides and runtime behavior with string queries. Composition, deeper ancestor access, and escaped-reference lifetime rules remain to be designed.
+Refinements are immutable and keep the complete accumulated expression checked, including parameter compatibility and completion. Use `and` after existing conditions, or `where` to start conditions on an unfiltered query such as `build('first')`. Parameters are supplied only at execution. The initial implementation supports the flat string grammar and shares parsing, runtime operators, and errors with ordinary queries.
+
+The previous method-chain proposal is superseded by this higher-order callable API. Correlated nested scopes, field references, and operator overrides remain required future work and must eventually compose with prepared strings consistently.
 
 ## Runtime errors
 

@@ -1,6 +1,6 @@
 # Project plan
 
-Status: the public query model supports subject-based strings and bound source-free strings on the same registered callable. Single-source calls remain supported. Source registration, filters, typed built-in operators, parameters, and incremental completion are implemented; overrides, nested scopes, and the builder are subsequent required layers.
+Status: the public query model supports subject-based strings and bound source-free strings on the same registered callable. Single-source calls remain supported. Source registration, filters, typed built-in operators, parameters, and incremental completion are implemented; schema-derived definitions, flat callable builders, and devtools are implemented on the current feature branch; overrides and nested scopes remain subsequent layers.
 
 This plan supports [the project goals](goals.md). The purpose remains a fun, understandable demonstration of TypeScript's capabilities.
 
@@ -16,7 +16,7 @@ This plan supports [the project goals](goals.md). The purpose remains a fun, und
 - [x] Infer `$parameters`, require their object only when referenced, and reject extra keys and incompatible repeated uses.
 - [x] Use `@jfdevelops/create-error` for typed runtime errors and preserve user-code failure causes.
 - [x] Keep collection-specific operator overrides separate from boolean extras.
-- [x] Retain correlated nested conditions and an immutable fluent builder as required scope.
+- [x] Retain correlated nested conditions and immutable callable query composition as required scope.
 
 Completed boxes record selected requirements, not delivery of features explicitly marked as future work below.
 
@@ -28,7 +28,7 @@ Completed boxes record selected requirements, not delivery of features explicitl
 4. Source-bound public API: both entry points, source-free strings, operation/where initial suggestions, contextual extras, exact parameter arity, and caller-facing diagnostics. The named grammar remains an internal shared-parser protocol, not a public compatibility API. Update consumer examples and test the public declarations.
 5. Operator overrides: explicit field-path targeting with shared runtime and type contracts, collection isolation, and completion coverage.
 6. Correlated nesting: scope boundaries, outer-item references, compatible field comparisons, and missing nested-object behavior. Settle the outer binding for unnamed single sources before implementation.
-7. Fluent builder: source-selected immutable chains, all four terminals, typed parameters, and scoped callbacks. Verify parity with equivalent string queries.
+7. Callable builder: fixed operation and typed conditions prepared with build, immutable string refinements, and collection/parameter execution. The flat increment is implemented on the current branch; correlated scopes and overrides remain later work. Verify parity with equivalent string queries.
 
 Keep these layers in native GitHub stacked PRs. Do not merge or publish without authorization. Earlier layers demonstrate their own scope; later design changes should be reviewed as dependent layers rather than rewriting the historical public examples in every earlier PR.
 

@@ -1,6 +1,6 @@
 # Using queries inside applications
 
-Status: changes 1–4 are implemented and tested on `feat/app-adoption`, including internal classes and argument JSDoc. Release, application adoption, and devtools remain pending.
+Status: changes 1–4 shipped in 0.4.0. Schema-inferred definitions, the initial flat immutable builder, core observation stores, and the React inspector are implemented on `feat/query-devtools`. Application adoption and release of these additions remain pending.
 
 ## Purpose
 
@@ -35,7 +35,7 @@ const parts = defineQuery<ProjectPart>()({
 parts.on(list)('first where open and kind is web');
 ```
 
-The implemented API uses `defineQuery<Shape>()(options).on(collection)`. The existing `createQuery` forms stay. Registries could later accept definitions as sources.
+The preferred API now uses `defineQuery({ input: schema, extras }).on(collection)` and infers the shape from a Standard Schema's output type. The earlier `defineQuery<Shape>()(options)` form remains supported. The schema provides inference without revalidating or transforming rows during filtering. Existing `createQuery` forms stay. Registries could later accept definitions as sources.
 
 Acceptance:
 
@@ -104,6 +104,8 @@ Keep binding identity, definition identity, and individual executions separate w
 
 ### Follow-up: devtools with automatic query discovery
 
+The initial implementation uses the jfdevelops devtools kit's external-store adapter and React primitives. Importing the inspector opts into development capture in the browser; `enableQueryDevtools` can enable earlier bootstrap capture. Observations before capture is enabled cannot be reconstructed. Root identities and execution previews are bounded, values are captured as text rather than retained references, and synchronous isolated scopes support tests and explicit server inspection. Correlated descendant scoping remains separate work.
+
 Build this after changes 1–4 and the initial application adoption. Developers should be able to mount a React devtools wrapper around their app and inspect queries without passing query definitions or instances to it. Discovery initially covers the client runtime, including calls outside React components; scoping discovery to descendants of a wrapper is separate work.
 
 Add framework-independent instrumentation at query creation and execution, shared by `createQuery` and `defineQuery(...).on(collection)`. An optional devtools store collects query identities, expressions, parameters, results, errors, and execution duration. Keep definition identity separate from collection bindings and individual executions so repeated `on(collection)` calls during renders do not produce an unmanageable list of unrelated queries. Optional names can make entries easier to identify.
@@ -133,6 +135,19 @@ An adapter is worth shipping only if it does something the core can't:
 - **A query input component:** autocomplete from the vocabulary. That's a separate product, not an adapter.
 
 If one ships, make it a subpath (`typed-natural-query/react`) or a separate package, with React as an optional peer dependency. Until then, add a short "Using with React" section to the README showing the `useMemo` pattern.
+
+## Reusable builder call sites
+
+The first builder increment uses higher-order functions and the existing typed string grammar. `build` prepares a fixed result operation and returns a callable query. Passing another string refines the previous conditions without modifying the base; passing a collection executes it. Existing bound queries retain their selected collection and accept only parameters when executing a prepared query.
+
+```ts
+const webApp = partQueries.build('first where open and kind is web');
+const selectedWebApp = webApp('and id is $id?');
+webApp(parts);
+selectedWebApp(parts, { id: partId });
+```
+
+Use `and` to extend existing conditions and `where` to add conditions to an unfiltered prepared query. Parameters from the complete accumulated expression are supplied only when executing. The result operation cannot change during refinement. Correlated scopes, field references, and operator overrides remain later increments; the method-chain prototype is superseded by this callable design.
 
 ## Adopting in Texivora Studio
 

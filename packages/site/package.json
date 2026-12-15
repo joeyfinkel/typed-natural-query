@@ -10,7 +10,7 @@
     "build": "vp run site-build",
     "preview": "vite preview --host 127.0.0.1",
     "typecheck": "vp run site-typecheck",
-    "predev": "pnpm --filter typed-natural-query exec vp pack && pnpm docs:generate",
+    "predev": "vp run site-docs",
     "test": "vp run site-test",
     "start": "vite preview --host 127.0.0.1",
     "test:browser": "playwright test",
@@ -32,10 +32,12 @@
     "markdown-it": "^15.0.3",
     "shiki": "1.29.2",
     "tailwindcss": "^4.3.5",
+    "typed-natural-query-devtools": "workspace:*",
     "typedoc": "^0.28.20",
     "typedoc-plugin-markdown": "^4.14.1",
     "typescript": "^6.0.3",
-    "wrangler": "^4.173.1"
+    "wrangler": "^4.173.1",
+    "zod": "4.6.7"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",
