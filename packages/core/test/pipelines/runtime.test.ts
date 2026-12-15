@@ -27,6 +27,20 @@ const items: Part[] = [
 const definition = defineQuery<Part>()();
 const expression = 'select id, kind, archived as hidden where hidden = $hidden select id, kind';
 
+it('accepts forwarded undefined options only when execution values are optional', () => {
+  const query = createQuery({ collection: items });
+  const optional = query.where('id = $id?');
+
+  expect(optional.run(undefined)).toEqual(items);
+  expect(optional.first()(undefined)).toBe(items[0]);
+  expect(optional.any().run(undefined)).toBe(true);
+  expect(optional.none().run(undefined)).toBe(false);
+  expect(definition.where('id = $id?').run(items, undefined)).toEqual(items);
+  expect(() => Reflect.apply(query.where('id = $id').run, undefined, [undefined])).toThrow(QueryParameterError);
+  expect(() => Reflect.apply(query.select('id').run, undefined, [undefined])).toThrow(QueryParameterError);
+  expect(() => Reflect.apply(optional.run, undefined, [null])).toThrow(QueryParameterError);
+});
+
 it('shares source predicates across bindings and definitions and rejects them after projection', () => {
   let calls = 0;
   const extras = {

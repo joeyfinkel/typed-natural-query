@@ -68,7 +68,7 @@ function parameters(stages: readonly Stage[], args: unknown[]) {
     invalid('', 'This pipeline does not accept execution options.');
   }
 
-  if (args.length > 1 || (args.length === 1 && !record(args[0]))) {
+  if (args.length > 1 || (args.length === 1 && args[0] !== undefined && !record(args[0]))) {
     invalid('', 'Expected one namespaced options object.');
   }
 
