@@ -1,6 +1,6 @@
 # Using queries inside applications
 
-Status: changes 1–4 shipped in 0.4.0. Schema-inferred definitions, the initial flat immutable builder, core observation stores, and the React inspector are implemented on `feat/query-devtools`. Application adoption and release of these additions remain pending.
+Status: changes 1–4 shipped in 0.4.0, and schema-inferred definitions, core observation stores, and the React inspector followed. The default grammar is now the ordered pipeline language from [query-pipelines.md](./query-pipelines.md) (PR #19), so the examples below use it: `=` comparisons, single-quoted text, and namespaced options such as `{ where: { id } }`. The deprecated `grammar: 'natural'` setting keeps the earlier `is` syntax and flat options during migration. Texivora Studio's adoption remains pending.
 
 ## Purpose
 
@@ -8,9 +8,9 @@ Status: changes 1–4 shipped in 0.4.0. Schema-inferred definitions, the initial
 
 Texivora Studio's `parts.ts` is the first adopter and the test case. Its helpers find and match a project's parts, for example its open web app, the selected app and whether it has a backend. Checked against 0.3.1, the library already handles the non-generic helpers well, and its typed suggestions catch typos. Four gaps stop a full switch. They are described below with the general case first and Studio as the example.
 
-## Current limits
+## Limits that motivated this plan
 
-Checked against 0.3.1 in a scratch project and in the source:
+Checked against 0.3.1 in a scratch project and in the source. Changes 1–4 resolve all four:
 
 - **A query is bound to one collection.** `createQuery` captures an array or a getter. Code that receives its data as an argument has to call `createQuery` again on every call, which rebuilds the registry and parses the string again.
 - **Generic item types don't typecheck.** Inside `function f<T extends Shape>(items: T[])`, even `'where open'` fails with TS2345, because the checks on `T`'s fields stay unresolved until `T` is known.
@@ -32,7 +32,7 @@ const parts = defineQuery<ProjectPart>()({
   },
 });
 
-parts.on(list)('first where open and kind is web');
+parts.on(list)("first where open and kind = 'web'");
 ```
 
 The preferred API now uses `defineQuery({ input: schema, extras }).on(collection)` and infers the shape from a Standard Schema's output type. The earlier `defineQuery<Shape>()(options)` form remains supported. The schema provides inference without revalidating or transforming rows during filtering. Existing `createQuery` forms stay. Registries could later accept definitions as sources.
@@ -50,7 +50,7 @@ A definition's shape is concrete, so checking against it always works. Running i
 ```ts
 function selectedApp<TPart extends ProjectPart>(list: TPart[], partId: string) {
   // Checked against ProjectPart; returns TPart | undefined.
-  return parts.on(list)('first where open and app and id is $id', { id: partId });
+  return parts.on(list)('first where open and app and id = $id', { where: { id: partId } });
 }
 ```
 
@@ -64,17 +64,17 @@ Acceptance:
 
 ### 3. Optional parameters
 
-A trailing `?` makes a parameter optional: `id is $id?`. When the value is `undefined`, the condition matches every item. The parameter's type becomes `Value | undefined`, and the key may be left out.
+A trailing `?` makes a parameter optional: `id = $id?`. When the value is `undefined`, the condition matches every item. The parameter's type becomes `Value | undefined`, and the key may be left out.
 
 ```ts
-parts.on(list)('first where open and id is $id?', { id: partId }); // partId: string | undefined
+parts.on(list)('first where open and id = $id?', { where: { id: partId } }); // partId: string | undefined
 ```
 
 Acceptance:
 
 - Optional and required parameters can be mixed in one query.
 - `null` keeps its current meaning. Only `undefined` skips the condition.
-- A quoted `"$id?"` stays literal text, as `"$id"` does today.
+- A single-quoted `'$id?'` stays literal text, as `'$id'` does.
 - Suggestions offer `$` and `$name?` where an operand is expected.
 
 ### 4. Cache parsed queries
@@ -90,9 +90,9 @@ Acceptance:
 
 `where kind in $kinds` is implemented in the default pipeline grammar, with values under `{ where: { kinds } }`. Lists accept compatible scalar elements, including readonly arrays. Supplied elements narrow the output; empty lists match nothing, and optional `$kinds?` filters skip only when omitted or undefined. This can replace an app predicate that checks a fixed collection of kinds. It is separate from membership within an array-valued row field.
 
-### Not planned: sorting
+### Sorting: value order implemented, custom ranking stays in the app
 
-Ordering, such as Studio's `sortParts` by a fixed kind order, is app logic and stays out of a filter language.
+Pipelines now sort with `order by kind, id desc` and `.orderBy(...)`: stable, by text code unit, number, or boolean, with explicit nullish placement. Studio's `sortParts` ranks kinds in a fixed product order rather than by value, so it stays app logic unless a rank field is added to each part; `order by rank` would then replace it.
 
 ### Internal architecture: classes behind factories
 
@@ -141,21 +141,21 @@ If one ships, make it a subpath (`typed-natural-query/react`) or a separate pack
 The first builder increment uses higher-order functions and the existing typed string grammar. `build` prepares a fixed result operation and returns a callable query. Passing another string refines the previous conditions without modifying the base; passing a collection executes it. Existing bound queries retain their selected collection and accept only parameters when executing a prepared query.
 
 ```ts
-const webApp = partQueries.build('first where open and kind is web');
-const selectedWebApp = webApp('and id is $id?');
+const webApp = partQueries.build("first where open and kind = 'web'");
+const selectedWebApp = webApp('and id = $id?');
 webApp(parts);
-selectedWebApp(parts, { id: partId });
+selectedWebApp(parts, { where: { id: partId } });
 ```
 
-Use `and` to extend existing conditions and `where` to add conditions to an unfiltered prepared query. Parameters from the complete accumulated expression are supplied only when executing. The result operation cannot change during refinement. Correlated scopes, field references, and operator overrides remain later increments; the method-chain prototype is superseded by this callable design.
+Use `and` to extend the immediately preceding `where` stage and another `where` to add a separate filter stage. Parameters from the complete accumulated pipeline are supplied only when executing. A prefix result operation such as `first` cannot change during refinement; a trailing terminal such as `select id first` closes the pipeline instead. The fluent methods (`where`, `select`, `orderBy`, `groupBy(...).select(...)`, `first`, `run`) share the same state and types. Correlated scopes, field references, and operator overrides remain later increments.
 
 ## Adopting in Texivora Studio
 
-After a release with changes 1–4:
+After a release with changes 1–4 and the pipeline grammar:
 
 1. Add the package to `apps/studio`. `zod` 4.6.7 and `@jfdevelops/create-error` are already in its lockfile.
 2. In `apps/studio/src/routes/_studio/projects/-utils/parts.ts`, replace `createPartPredicate`, `isOpen`, `isApp`, `isKind` and `withId` with one module-level definition over `ProjectPart`, with `open` and `app` extras.
-3. Rewrite `webApp`, `selectedWebApp`, `selectedApp`, `isOpenApp`, `openParts` and the backend check in `addableKinds` as queries. `sortParts`, `projectIcon`, `projectSummary`, `projectTools` and `showsParts` stay as they are.
+3. Rewrite `webApp`, `selectedWebApp`, `selectedApp`, `isOpenApp`, `openParts` and the backend check in `addableKinds` as pipeline queries; `kind in $kinds` can replace multi-kind checks. `sortParts`, `projectIcon`, `projectSummary`, `projectTools` and `showsParts` stay as they are.
 4. Run Studio's typecheck, unit tests, and the browser tests for parts and navigation.
 
 ## Order of work
@@ -165,6 +165,6 @@ After a release with changes 1–4:
 3. Optional parameters (change 3).
 4. A release, then Studio's adoption.
 5. Core observability and the shared devtools store, then the React inspector with automatic discovery.
-6. Optionally, membership against a list.
+6. Membership against a list (done, in the pipeline grammar).
 
 Each step comes with type tests (valid queries, rejected queries, inferred results and suggestions) and runtime tests, as the existing suites do.
