@@ -11,6 +11,7 @@ export type Identifier<Text extends string> = Text extends `"${infer Name}"`
         | 'group'
         | 'as'
         | 'and'
+        | 'nulls'
         | 'first'
         | 'any'
         | 'none'

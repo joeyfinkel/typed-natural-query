@@ -14,9 +14,16 @@ export type Condition =
       readonly value: Extract<Value, { kind: 'literal' | 'parameter' }>;
       readonly position: number;
     };
+export interface SortKey {
+  readonly field: string;
+  readonly direction: 'asc' | 'desc';
+  readonly nulls: 'first' | 'last';
+  readonly position: number;
+}
 export type Stage =
   | Condition
   | { readonly kind: 'select'; readonly fields: readonly { readonly name: string; readonly value: Value }[] }
+  | { readonly kind: 'order'; readonly keys: readonly SortKey[] }
   | { readonly kind: 'conjunction'; readonly conditions: readonly Condition[] };
 export type Operation = 'all' | 'first' | 'any' | 'none';
 
@@ -27,6 +34,8 @@ export interface ParsedPipeline {
   readonly fields: ReadonlySet<string> | undefined;
   readonly operation: Operation | undefined;
 }
+
+const stageKeywords = new Set(['select', 'where', 'order']);
 
 function value(token: Token | undefined, expression: string): Value {
   if (token && (token.text.startsWith("'") || (!token.quoted && /^(true|false|null|undefined|-?(0|[1-9]\d*)(\.\d+)?)$/.test(token.text)))) {
@@ -194,6 +203,48 @@ function parseStage(
   return Object.freeze({ kind: 'select', fields: Object.freeze(selections) });
 }
 
+function parseOrder(tokens: Token[], expression: string, fields: ReadonlySet<string> | undefined): Stage {
+  const keys: SortKey[] = [];
+  const conjunction = tokens.find((token) => token.text === 'and' && !token.quoted);
+
+  if (conjunction) {
+    syntax(expression, 'and must continue the immediately preceding where stage.', conjunction.position);
+  }
+
+  for (const entry of splitExpressions(tokens, expression)) {
+    const field = identifier(entry[0], expression);
+    const position = entry[0]?.position ?? expression.length;
+    let index = 1;
+    let direction: SortKey['direction'] = 'asc';
+    let nulls: SortKey['nulls'] = 'last';
+    const word = (offset: number) => (entry[offset] && !entry[offset].quoted ? entry[offset].text : undefined);
+
+    if (word(index) === 'asc' || word(index) === 'desc') {
+      direction = word(index++) === 'desc' ? 'desc' : 'asc';
+    }
+
+    if (word(index) === 'nulls') {
+      const placement = word(index + 1);
+
+      if (placement !== 'first' && placement !== 'last') {
+        syntax(expression, 'Expected first or last after nulls.', entry[index + 1]?.position ?? expression.length);
+      }
+
+      nulls = placement;
+      index += 2;
+    }
+
+    if (index !== entry.length) {
+      syntax(expression, 'Expected a sort field with optional asc, desc, and nulls first or last.', entry[index]?.position ?? position);
+    }
+
+    checkField(field, fields, expression, position);
+    keys.push(Object.freeze({ field, direction, nulls, position }));
+  }
+
+  return Object.freeze({ kind: 'order', keys: Object.freeze(keys) });
+}
+
 /** Compile only against stage vocabulary; never read a collection or execution values. */
 export function parsePipeline(
   expression: unknown,
@@ -224,7 +275,8 @@ export function parsePipeline(
     last &&
     !last.quoted &&
     (last.text === 'all' || last.text === 'first' || last.text === 'any' || last.text === 'none') &&
-    (tokens.length > 1 || previous)
+    (tokens.length > 1 || previous) &&
+    !(tokens.at(-2)?.text === 'nulls' && !tokens.at(-2)?.quoted)
   ) {
     if (prefixOperation && tokens.length > 1) {
       syntax(expression, 'Choose a prefix result operation or a trailing terminal, not both.', last.position);
@@ -242,13 +294,21 @@ export function parsePipeline(
   while (index < tokens.length) {
     const keyword = tokens[index++];
 
-    if (!keyword || keyword.quoted || (keyword.text !== 'select' && keyword.text !== 'where' && keyword.text !== 'and')) {
-      syntax(expression, 'Expected a select or where stage.', keyword?.position ?? expression.length);
+    if (
+      !keyword ||
+      keyword.quoted ||
+      (keyword.text !== 'select' && keyword.text !== 'where' && keyword.text !== 'and' && keyword.text !== 'order')
+    ) {
+      syntax(expression, 'Expected a select, where, or order by stage.', keyword?.position ?? expression.length);
+    }
+
+    if (keyword.text === 'order' && (tokens[index]?.quoted || tokens[index++]?.text !== 'by')) {
+      syntax(expression, 'Expected by after order.', tokens[index - 1]?.position ?? expression.length);
     }
 
     const start = index;
 
-    while (index < tokens.length && (tokens[index]?.quoted || (tokens[index]?.text !== 'select' && tokens[index]?.text !== 'where'))) {
+    while (index < tokens.length && (tokens[index]?.quoted || !stageKeywords.has(tokens[index]?.text ?? ''))) {
       index++;
     }
 
@@ -257,13 +317,15 @@ export function parsePipeline(
 
     if (keyword.text === 'select') {
       stage = parseStage('select', body, expression, fields, extras);
+    } else if (keyword.text === 'order') {
+      stage = parseOrder(body, expression, fields);
     } else {
       const conditions: Condition[] = [];
 
       if (keyword.text === 'and') {
         const preceding = stages.at(-1) ?? (operation ? undefined : previous);
 
-        if (!preceding || preceding.kind === 'select') {
+        if (!preceding || preceding.kind === 'select' || preceding.kind === 'order') {
           syntax(expression, 'and must continue the immediately preceding where stage.', keyword.position);
         }
 

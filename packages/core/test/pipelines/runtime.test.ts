@@ -570,3 +570,123 @@ function checkRequiredValue() {
   // @ts-expect-error The required id execution value is missing.
   query('first user where id > $id');
 }
+
+it('sorts by multiple keys and directions stably without mutating the source', () => {
+  interface Task {
+    id: number;
+    kind: 'web' | 'backend';
+    score: number | null;
+    done: boolean;
+  }
+
+  const tasks: Task[] = [
+    { id: 1, kind: 'web', score: 2, done: true },
+    { id: 2, kind: 'backend', score: null, done: false },
+    { id: 3, kind: 'web', score: 5, done: false },
+    { id: 4, kind: 'backend', score: 2, done: true },
+    { id: 5, kind: 'web', score: 2, done: false },
+  ];
+  const snapshot = structuredClone(tasks);
+  const query = createQuery({ collection: tasks });
+  const ids = (rows: { id: number }[]) => rows.map((row) => row.id);
+
+  expect(ids(query('order by kind, id desc'))).toEqual([4, 2, 5, 3, 1]);
+  expect(ids(query('order by score'))).toEqual([1, 4, 5, 3, 2]);
+  expect(ids(query('order by score desc'))).toEqual([3, 1, 4, 5, 2]);
+  expect(ids(query('order by score desc nulls first'))).toEqual([2, 3, 1, 4, 5]);
+  expect(ids(query('order by score nulls last, done'))).toEqual([5, 1, 4, 3, 2]);
+  expect(ids(query('order by done desc, kind asc'))).toEqual([4, 1, 2, 3, 5]);
+  expect(query('select id as key, kind order by kind desc, key desc select key')).toEqual([
+    { key: 5 },
+    { key: 3 },
+    { key: 1 },
+    { key: 4 },
+    { key: 2 },
+  ]);
+  expect(ids(query('order by kind order by score desc'))).toEqual([3, 4, 1, 5, 2]);
+  expect(tasks).toEqual(snapshot);
+  expect(query('order by id')).not.toBe(tasks);
+  expect(ids(query.where('done = false').orderBy('score desc nulls last').run())).toEqual([3, 5, 2]);
+  expect(ids(query.build('where done = false')('order by id desc').run())).toEqual([5, 3, 2]);
+  expect(ids(defineQuery<Task>()().orderBy('id desc').run(tasks))).toEqual([5, 4, 3, 2, 1]);
+});
+
+it('treats sorting as a blocking stage before terminals', () => {
+  const query = createQuery({ collection: items });
+
+  expect(query('order by id desc first')).toBe(items[2]);
+  expect(query('where archived = false order by id desc select id first')).toEqual({ id: 3 });
+  expect(query.orderBy('id desc').first().run()).toBe(items[2]);
+  expect(query.build('order by kind nulls first first').run()).toBe(items[1]);
+  expect(query('first order by kind nulls first')).toBe(items[1]);
+  expect(query('order by id none')).toBe(false);
+  const reads: number[] = [];
+  const observed = createQuery({
+    collection: () =>
+      items.map((item) => ({
+        get id() {
+          reads.push(item.id);
+
+          return item.id;
+        },
+      })),
+  });
+
+  expect(observed('order by id desc first')?.id).toBe(3);
+  expect(reads.slice(0, 3)).toEqual([1, 2, 3]);
+});
+
+it('orders strings by code unit and numbers with signed zero ties and NaN after numbers', () => {
+  const words = createQuery({ collection: [{ word: 'b' }, { word: 'B' }, { word: 'a' }, { word: 'é' }, { word: 'A' }] });
+
+  expect(words('order by word').map((row) => row.word)).toEqual(['A', 'B', 'a', 'b', 'é']);
+  const numbers = createQuery({
+    collection: [
+      { id: 1, value: Number.NaN },
+      { id: 2, value: 0 },
+      { id: 3, value: Number.POSITIVE_INFINITY },
+      { id: 4, value: -0 },
+      { id: 5, value: Number.NEGATIVE_INFINITY },
+      { id: 6, value: undefined as number | undefined },
+    ],
+  });
+
+  expect(numbers('order by value').map((row) => row.id)).toEqual([5, 2, 4, 3, 1, 6]);
+  expect(numbers('order by value desc').map((row) => row.id)).toEqual([3, 2, 4, 5, 1, 6]);
+  expect(numbers('order by value desc nulls first').map((row) => row.id)).toEqual([6, 3, 2, 4, 5, 1]);
+  const nullish = createQuery({
+    collection: [
+      { id: 1, value: undefined },
+      { id: 2, value: null },
+      { id: 3, value: 1 },
+    ],
+  });
+
+  expect(nullish('order by value').map((row) => row.id)).toEqual([3, 1, 2]);
+});
+
+it('rejects invalid sort syntax and mixed runtime domains', () => {
+  const query = createQuery({ collection: items });
+
+  for (const invalid of [
+    'order id',
+    'order by',
+    'order by id up',
+    'order by id nulls',
+    'order by id nulls middle',
+    'order by id,',
+    'where archived = false order by id and kind = $kind',
+    'order by id and kind = $kind',
+    'select id order by kind',
+  ]) {
+    expect(() => Reflect.apply(query, undefined, [invalid])).toThrow(QuerySyntaxError);
+  }
+
+  expect(() => Reflect.apply(query.orderBy, undefined, ['id first'])).toThrow(QuerySyntaxError);
+  const mixed = createQuery({ collection: [{ value: 1 }, { value: '1' }] as { value: unknown }[] });
+
+  expect(() => Reflect.apply(mixed, undefined, ['order by value'])).toThrow(QueryEvaluationError);
+  const objects = createQuery({ collection: [{ value: {} }] as { value: unknown }[] });
+
+  expect(() => Reflect.apply(objects, undefined, ['order by value'])).toThrow(QueryEvaluationError);
+});

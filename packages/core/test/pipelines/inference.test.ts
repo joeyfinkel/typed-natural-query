@@ -1031,3 +1031,87 @@ function dynamic(text: string, union: 'select id' | 'select kind') {
     service.dispose();
   }
 });
+
+it('types sort stages against the current shape and orderable primitive domains', () => {
+  const text = `import { createQuery, defineQuery } from '../src/index.js';
+type Part = { id: number; kind: 'web' | 'backend'; archived: boolean; score: number | null; tags: string[]; mixed: string | number; created: Date };
+const parts: Part[] = [];
+const query = createQuery({ collection: parts });
+const sorted: Part[] = query('order by kind, id desc');
+const projected: { key: number; kind: 'web' }[] = query("where kind = 'web' order by archived desc select id as key, kind order by key nulls first");
+const first: { id: number } | undefined = query('order by score desc nulls last select id first');
+const prefixed: Part | undefined = query('first order by score nulls first');
+const fluent: { id: number }[] = query.where('archived = false').orderBy('score desc nulls last, id').select('id').run();
+const reusable: Part | undefined = defineQuery<Part>()().orderBy('id desc').first().run(parts);
+const fallback: { title: string }[] = query.select("coalesce(kind, 'none') as title").orderBy('title').run();
+const narrowed: { kind: 'backend' }[] = query('where kind = $kind order by id select kind', { where: { kind: 'backend' } });
+const chained = query.where('archived = false')('order by id')('select id');
+chained.run();
+// @ts-expect-error Removed fields cannot be sort keys.
+query('select id order by kind');
+// @ts-expect-error Arrays are not orderable.
+query('order by tags');
+// @ts-expect-error Objects are not orderable.
+query('order by created');
+// @ts-expect-error Mixed primitive domains are not orderable.
+query('order by mixed');
+// @ts-expect-error Parameter-valued projections have no static sort domain.
+query.select('$label as label').orderBy('label');
+// @ts-expect-error Unknown modifiers are rejected.
+query('order by id up');
+// @ts-expect-error nulls needs a placement.
+query('order by id nulls');
+// @ts-expect-error and cannot continue a sort stage.
+query('where archived = false order by id and kind = $kind');
+// @ts-expect-error A trailing comma is incomplete.
+query.orderBy('id,');
+// @ts-expect-error Fluent methods only accept one stage body.
+query.orderBy('id first');
+`;
+  const service = createService(text);
+
+  try {
+    expect(service.getSemanticDiagnostics(fixturePath).map((diagnostic) => diagnostic.messageText)).toEqual([]);
+  } finally {
+    service.dispose();
+  }
+});
+
+it('completes sort stages, orderable keys and modifiers in strings and fluent calls', () => {
+  const prefix = `import { createQuery } from '../src/index.js';
+const query = createQuery({ collection: [{ id: 1, kind: 'web' as 'web' | 'backend', tags: ['a'], score: null as number | null }] });\n`;
+  const calls = [
+    "query('where id > 0 ');",
+    "query('order ');",
+    "query('order by ');",
+    "query('order by id ');",
+    "query('order by id desc, ');",
+    "query('select id as key order by ');",
+    "query.orderBy('');",
+    "query.orderBy('score n');",
+  ];
+  const text = prefix + calls.join('\n');
+  const service = createService(text);
+
+  try {
+    const entries = calls.map((call) =>
+      service
+        .getCompletionsAtPosition(fixturePath, text.indexOf(call, prefix.length) + call.length - 3, {})
+        ?.entries.map((entry) => entry.name),
+    );
+
+    expect(entries[0]).toContain('where id > 0 order by');
+    expect(entries[1]).toContain('order by');
+    expect(entries[2]).toEqual(expect.arrayContaining(['order by id', 'order by kind', 'order by score']));
+    expect(entries[2]).not.toContain('order by tags');
+    expect(entries[3]).toEqual(expect.arrayContaining(['order by id asc', 'order by id desc', 'order by id nulls last', 'order by id,']));
+    expect(entries[3]).toEqual(expect.arrayContaining(['order by id first', 'order by id select']));
+    expect(entries[4]).toEqual(expect.arrayContaining(['order by id desc, kind', 'order by id desc, score']));
+    expect(entries[5]).toContain('select id as key order by key');
+    expect(entries[5]).not.toContain('select id as key order by id');
+    expect(entries[6]).toEqual(expect.arrayContaining(['id', 'kind', 'score']));
+    expect(entries[7]).toEqual(expect.arrayContaining(['score nulls first', 'score nulls last']));
+  } finally {
+    service.dispose();
+  }
+});

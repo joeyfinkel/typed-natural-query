@@ -40,7 +40,7 @@ Parameters are validated and snapshotted before the source is read. Results and 
 
 ## Supported language
 
-Pipelines support repeated `where` and `select`, strict equality `=`, numeric `>`, membership `in`, named source predicates and their `not` form, and nested `coalesce` projections. Predicates receive original source rows and are available only before projection. Sorting, grouping, `or`, joins, asynchronous sources, and arbitrary function calls are not implemented.
+Pipelines support repeated `where`, `select`, and `order by` stages, strict equality `=`, numeric `>`, membership `in`, named source predicates and their `not` form, and nested `coalesce` projections. Predicates receive original source rows and are available only before projection. Grouping, `or`, joins, asynchronous sources, and arbitrary function calls are not implemented.
 
 The deprecated `grammar: 'natural'` configuration selects the earlier language with flat parameter objects. These guides teach the default pipeline API; its namespaced options and fluent methods should not be mixed with natural expressions.
 

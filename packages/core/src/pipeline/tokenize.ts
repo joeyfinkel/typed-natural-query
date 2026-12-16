@@ -15,6 +15,7 @@ export const reserved = new Set([
   'group',
   'as',
   'and',
+  'nulls',
   'first',
   'any',
   'none',

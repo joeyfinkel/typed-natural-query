@@ -222,6 +222,7 @@ class PipelineBinding {
       build: { value: (expression: unknown) => this.append(expression).adapt() },
       select: { value: (body: unknown) => this.appendClause('select', body) },
       where: { value: (body: unknown) => this.appendClause('where', body) },
+      orderBy: { value: (body: unknown) => this.appendClause('order by', body) },
       run: { value: (...args: unknown[]) => this.execute(args) },
       on: {
         value: (source: unknown) => {

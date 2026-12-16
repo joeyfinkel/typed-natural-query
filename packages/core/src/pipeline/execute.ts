@@ -1,6 +1,6 @@
 import { QueryEvaluationError, QueryParameterError } from '../errors.js';
 
-import type { Condition, Operation, Stage, Value } from './parse.js';
+import type { Condition, Operation, SortKey, Stage, Value } from './parse.js';
 
 type Namespace = 'select' | 'where';
 interface Requirement {
@@ -237,6 +237,96 @@ function matches(
   }
 }
 
+type SortValue = string | number | boolean | null | undefined;
+
+/** Nullish placement and NaN-after-numbers do not flip with direction; everything else compares by code unit, value, or false before true. */
+function compareKey(left: SortValue, right: SortValue, key: SortKey) {
+  const leftMissing = left === null || left === undefined;
+  const rightMissing = right === null || right === undefined;
+
+  if (leftMissing || rightMissing) {
+    if (leftMissing && rightMissing) {
+      return 0;
+    }
+
+    return (leftMissing ? 1 : -1) * (key.nulls === 'first' ? -1 : 1);
+  }
+
+  const leftNaN = Number.isNaN(left);
+  const rightNaN = Number.isNaN(right);
+
+  if (leftNaN || rightNaN) {
+    if (leftNaN && rightNaN) {
+      return 0;
+    }
+
+    return leftNaN ? 1 : -1;
+  }
+
+  let order: number;
+
+  if (typeof left === 'string' && typeof right === 'string') {
+    order = left < right ? -1 : left > right ? 1 : 0;
+  } else {
+    const leftNumber = Number(left);
+    const rightNumber = Number(right);
+    order = leftNumber < rightNumber ? -1 : leftNumber > rightNumber ? 1 : 0;
+  }
+
+  return key.direction === 'desc' ? -order : order;
+}
+
+/** Read every key once in row order, reject mixed or non-primitive domains, then sort a copy stably. */
+function sortRows(rows: readonly object[], keys: readonly SortKey[], subject: string) {
+  const domains: (string | undefined)[] = keys.map(() => undefined);
+  const entries = rows.map((row, index) => ({
+    row,
+    index,
+    values: keys.map((key, position): SortValue => {
+      let value: unknown;
+
+      try {
+        value = Reflect.get(row, key.field);
+      } catch (cause) {
+        throw new QueryEvaluationError({ subject, field: key.field }, { cause });
+      }
+
+      if (value === null || value === undefined) {
+        return value;
+      }
+
+      if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
+        throw new QueryEvaluationError(
+          { subject, field: key.field },
+          { cause: new TypeError('Sort keys must be strings, numbers, or booleans.') },
+        );
+      }
+
+      if (domains[position] !== undefined && domains[position] !== typeof value) {
+        throw new QueryEvaluationError({ subject, field: key.field }, { cause: new TypeError('Sort keys must share one primitive type.') });
+      }
+
+      domains[position] = typeof value;
+
+      return value;
+    }),
+  }));
+
+  entries.sort((left, right) => {
+    for (const [position, key] of keys.entries()) {
+      const order = compareKey(left.values[position], right.values[position], key);
+
+      if (order !== 0) {
+        return order;
+      }
+    }
+
+    return left.index - right.index;
+  });
+
+  return entries.map((entry) => entry.row);
+}
+
 /** Eager stage order is observable: each stage finishes before the next starts, including before terminals. */
 export function executePipeline(
   stages: readonly Stage[],
@@ -251,7 +341,9 @@ export function executePipeline(
 
   for (const stage of stages) {
     try {
-      if (stage.kind !== 'select') {
+      if (stage.kind === 'order') {
+        rows = sortRows(rows, stage.keys, subject);
+      } else if (stage.kind !== 'select') {
         const conditions = stage.kind === 'conjunction' ? stage.conditions : [stage];
         rows = rows.filter((row) => conditions.every((condition) => matches(condition, row, values.where, extras, subject)));
       } else {

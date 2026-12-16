@@ -1,7 +1,7 @@
 ---
 
 title: Match and project field values
-description: Choose comparisons, quote identifiers and literals, and fill nullish values with coalesce.
+description: Choose comparisons, quote identifiers and literals, sort rows, and fill nullish values with coalesce.
 order: 40
 ---
 
@@ -70,5 +70,35 @@ rows;
 `coalesce` takes at least two arguments and returns the first value that is neither null nor undefined. It reads arguments from left to right and stops after a non-nullish result, so an unused field getter is not evaluated. False, zero, and empty text are retained. If every argument is nullish, the final argument's value is returned.
 
 Arguments can be fields, scalar literals, required parameters, or nested `coalesce` calls. All referenced parameters must be supplied even when a fallback is not evaluated. The inferred result follows the possible fallback paths and supplied parameter types. Completion suggestions include incoming fields, nested calls, and the `as` boundary after a complete expression. Arbitrary functions and arithmetic are not supported.
+
+## Sort rows
+
+```ts twoslash
+import { createQuery } from 'typed-natural-query';
+
+interface Task {
+  id: number;
+  title: string;
+  priority: number | null;
+}
+
+const tasks: Task[] = [
+  { id: 1, title: 'Write docs', priority: null },
+  { id: 2, title: 'Fix bug', priority: 1 },
+];
+const query = createQuery({ collection: tasks });
+const queue = query('order by priority desc nulls last, title select id as key, title order by key');
+queue;
+//^?
+const next = query.orderBy('priority desc, id').first().run();
+```
+
+`order by` sorts the rows produced by the previous stage. Separate keys with commas; later keys only break ties in earlier keys. Each key defaults to `asc` and accepts `desc`, then optionally `nulls first` or `nulls last`. Keys read the incoming shape, so projected aliases work and removed fields are unavailable. A later `order by` sorts its own input again rather than extending an earlier key list. Sorting keeps the row shape and its inferred type.
+
+A key must be a field whose non-nullish values are all text, all numbers, or all booleans, including literal unions of one kind. TypeScript requires that domain to be known statically, so arrays, objects, mixed primitive types, fields that are only ever nullish, and projected values that depend on parameters are rejected. Execution checks only the values that reach the sort: it throws a `QueryEvaluationError` when a key's non-nullish values mix types or include anything other than text, numbers, or booleans.
+
+Text compares by UTF-16 code unit, not by locale: ascending order puts `A` before `a`, but `z` before `É`. Numbers compare by value; `-0` ties with `0`, and `NaN` sorts after every other number in both directions. Ascending order puts false before true; descending order reverses it. Null and undefined tie with each other and sort last in both directions unless `nulls first` is specified. Rows with equal keys keep their incoming order.
+
+Sorting returns a new array and never mutates the source. It reads all of its incoming rows before later stages and terminals run, so `order by priority desc first` returns the highest priority row. `nulls` is reserved; quote a field with that name. An `and` cannot follow `order by`.
 
 Use [parameters](./parameters-and-predicates.md) for dynamic values and [reusable pipelines](./reusable-queries.md) for shared projections.

@@ -484,6 +484,75 @@ type ConditionHints<
 type CheckedWhere<S extends State<unknown>, Text extends string> =
   ValidWhere<S, Text> extends true ? Text : Exclude<ConditionHints<S, HintTokens<Text>>, Text>;
 
+/** Sort keys must resolve without execution values to one primitive domain, apart from nullish values. */
+type SortDomain<Value> = [ExpressionParameters<Value>] extends [never] ? Exclude<Resolve<Value, object>, null | undefined> : never;
+type Orderable<Value> = [SortDomain<Value>] extends [never]
+  ? false
+  : [SortDomain<Value>] extends [string]
+    ? true
+    : [SortDomain<Value>] extends [number]
+      ? true
+      : [SortDomain<Value>] extends [boolean]
+        ? true
+        : false;
+type OrderableField<Row> = {
+  [Key in Field<Row>]: Orderable<Row[Key]> extends true ? Key : never;
+}[Field<Row>];
+type SortModifiers = [] | ['asc' | 'desc'] | ['nulls', 'first' | 'last'] | ['asc' | 'desc', 'nulls', 'first' | 'last'];
+type SortKey<Row, Tokens extends string[]> = Tokens extends [infer Key extends string, ...infer Modifiers]
+  ? [Identifier<Key>] extends [never]
+    ? false
+    : Identifier<Key> extends OrderableField<Row>
+      ? Modifiers extends SortModifiers
+        ? true
+        : false
+      : false
+  : false;
+type SortKeys<Row, Tokens extends string[], Current extends string[] = []> = Tokens extends [
+  infer Head extends string,
+  ...infer Rest extends string[],
+]
+  ? Head extends ','
+    ? SortKey<Row, Current> extends true
+      ? SortKeys<Row, Rest>
+      : false
+    : SortKeys<Row, Rest, [...Current, Head]>
+  : SortKey<Row, Current>;
+type ValidOrder<Row, Text extends string> =
+  Single<Text> extends true ? ([Lex<Text>] extends [never] ? false : SortKeys<Row, Lex<Text>>) : false;
+type SortEnd<Row, Tokens extends string[]> = Tokens extends [infer Key extends string, ...string[]]
+  ? [Identifier<Key>] extends [never]
+    ? Spelling<OrderableField<Row>>
+    : Identifier<Key> extends OrderableField<Row>
+      ?
+          | `${Key}${'' | ' asc' | ' desc'}${'' | ' nulls first' | ' nulls last'}`
+          | (SortKey<Row, Tokens> extends true ? `${Join<Tokens>},` : never)
+      : Spelling<OrderableField<Row>>
+  : Spelling<OrderableField<Row>>;
+type OrderHints<Row, Tokens extends string[], Current extends string[] = [], Prefix extends string = ''> = Tokens extends [
+  infer Head extends string,
+  ...infer Rest extends string[],
+]
+  ? Head extends ','
+    ? SortKey<Row, Current> extends true
+      ? OrderHints<Row, Rest, [], `${Prefix}${Join<Current>}, `>
+      : never
+    : OrderHints<Row, Rest, [...Current, Head], Prefix>
+  : `${Prefix}${SortEnd<Row, Current>}`;
+type CheckedOrder<Row, Text extends string> =
+  Single<Text> extends true
+    ? (ValidOrder<Row, Text> extends true ? Text : never) | Exclude<OrderHints<Row, HintTokens<Text>>, Text>
+    : never;
+type Order<S extends State<unknown>, Text extends string> = State<
+  S['row'],
+  S['select'],
+  S['where'],
+  S['projected'],
+  S['operation'],
+  S['extras']
+> &
+  History<S, ['order', Text]> & { filtering: false };
+
 type Stage<S extends State<unknown>, Text extends string> = Text extends `select ${infer Body}`
   ? [Projection<S['row'], Body>] extends [never]
     ? never
@@ -496,12 +565,16 @@ type Stage<S extends State<unknown>, Text extends string> = Text extends `select
       ? S extends { filtering: true }
         ? Where<S, Body>
         : never
-      : never;
+      : Text extends `order by ${infer Body}`
+        ? ValidOrder<S['row'], Body> extends true
+          ? Order<S, Body>
+          : never
+        : never;
 type Scan<S extends State<unknown>, Tokens extends string[], Current extends string = ''> = Tokens extends [
   infer Word extends string,
   ...infer Rest extends string[],
 ]
-  ? Word extends 'select' | 'where' | 'and'
+  ? Word extends 'select' | 'where' | 'and' | 'order'
     ? Current extends ''
       ? Scan<S, Rest, Word>
       : Scan<Stage<S, Current>, Rest, Word>
@@ -529,13 +602,17 @@ type ParseTokens<S extends State<unknown>, Tokens extends string[]> = Tokens ext
       ? Finish<S, Head>
       : WithOperation<S, Head> & { prefixed: true }
     : Body extends [...string[], Operation]
-      ? never
+      ? Body extends [...string[], 'nulls', 'first']
+        ? Scan<WithOperation<S, Head> & { prefixed: true }, Body>
+        : never
       : Scan<WithOperation<S, Head> & { prefixed: true }, Body>
-  : Tokens extends [...infer Body extends string[], infer Last extends Operation]
-    ? Scan<S, Body> extends infer Next extends State<unknown>
-      ? Finish<Next, Last>
-      : never
-    : Scan<S, Tokens>;
+  : Tokens extends [...string[], 'nulls', 'first']
+    ? Scan<S, Tokens>
+    : Tokens extends [...infer Body extends string[], infer Last extends Operation]
+      ? Scan<S, Body> extends infer Next extends State<unknown>
+        ? Finish<Next, Last>
+        : never
+      : Scan<S, Tokens>;
 type Parse<S extends State<unknown>, Text extends string> =
   Single<Text> extends true
     ? [Lex<Text>] extends [never]
@@ -552,7 +629,9 @@ type StageHints<S extends State<unknown>, Tokens extends string[]> = Tokens exte
       ? S extends { filtering: true }
         ? `and ${CheckedWhere<S, Join<Body>>}`
         : never
-      : 'select' | 'where' | (S extends { filtering: true } ? 'and' : never);
+      : Tokens extends ['order', 'by', ...infer Body extends string[]]
+        ? `order by ${OrderHints<S['row'], Body>}`
+        : 'select' | 'where' | 'order by' | (S extends { filtering: true } ? 'and' : never);
 
 type TerminalHints<S extends State<unknown>, Tokens extends string[]> = S extends { prefixed: true }
   ? never
@@ -569,7 +648,7 @@ type PipelineHints<
   Current extends string[] = [],
   Prefix extends string = '',
 > = Tokens extends [infer Head extends string, ...infer Rest extends string[]]
-  ? Head extends 'select' | 'where' | 'and'
+  ? Head extends 'select' | 'where' | 'and' | 'order'
     ? Current extends []
       ? PipelineHints<S, Rest, [Head], Prefix>
       : [Stage<S, Join<Current>>] extends [never]
@@ -581,7 +660,7 @@ type PipelineHints<
       | `${Prefix}${TerminalHints<S, Current>}`
       | ([Stage<S, Join<Current>>] extends [never]
           ? never
-          : `${Prefix}${Join<Current>} ${'select' | 'where' | (Stage<S, Join<Current>> extends { filtering: true } ? 'and' : never) | (S extends { prefixed: true } ? never : Operation)}`);
+          : `${Prefix}${Join<Current>} ${'select' | 'where' | 'order by' | (Stage<S, Join<Current>> extends { filtering: true } ? 'and' : never) | (S extends { prefixed: true } ? never : Operation)}`);
 
 interface Subject {
   name: string;
@@ -675,7 +754,9 @@ type ExecutionRow<Row, Steps extends unknown[], Values, Given> = Steps extends [
     ? ExecutionRow<Output<Projection<Row, Text>, Values>, Rest, Values, Given>
     : Step extends ['where', infer Text extends string]
       ? ExecutionRow<ParameterEquality<Row, Text, Given>, Rest, Values, Given>
-      : never
+      : Step extends ['order', string]
+        ? ExecutionRow<Row, Rest, Values, Given>
+        : never
   : Row;
 
 type ResolvedRow<S extends State<unknown>, Values, Given> = S extends { history: [infer Row, ...infer Steps] }
@@ -728,6 +809,7 @@ export interface Pipeline<
   build<const Text extends string>(text: CheckedText<S, Text>): Prepared<Input, Parse<S, Text>, Bound, BoundSource>;
   select<const Text extends string>(text: CheckedSelection<S['row'], Text>): Pipeline<Input, Select<S, Text>, Bound, BoundSource>;
   where<const Text extends string>(text: CheckedWhere<S, Text>): Pipeline<Input, Where<S, Text>, Bound, BoundSource>;
+  orderBy<const Text extends string>(text: CheckedOrder<S['row'], Text>): Pipeline<Input, Order<S, Text>, Bound, BoundSource>;
   on<const Source extends readonly Input[] | (() => readonly Input[])>(source: Source): BoundPipeline<Input, S, Source>;
   first(): Terminal<Input, S, Bound, 'first', BoundSource>;
   any(): Terminal<Input, S, Bound, 'any', BoundSource>;
