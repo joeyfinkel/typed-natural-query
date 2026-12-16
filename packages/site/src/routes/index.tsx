@@ -2,6 +2,8 @@ import { createFileRoute, Link } from '@tanstack/react-router';
 
 import { pageHead } from '../lib/seo';
 
+import { usePackageVersion } from '../lib/package-version';
+
 import { QueryStory } from './-components/query-story';
 
 export const Route = createFileRoute('/')({
@@ -15,6 +17,8 @@ export const Route = createFileRoute('/')({
 });
 
 function Home() {
+  const version = usePackageVersion();
+
   return (
     <main id="main-content" className="landing">
       <section className="hero">
@@ -36,7 +40,7 @@ function Home() {
           </a>
         </div>
         <div className="install-line">
-          <span>$</span>npm i typed-natural-query<span className="install-note">experimental · v0.3</span>
+          <span>$</span>npm i typed-natural-query<span className="install-note">experimental{version ? ` · v${version}` : null}</span>
         </div>
         <div className="hero-code">
           <span className="code-label">A SENTENCE. A TYPE-CHECKED QUERY.</span>
