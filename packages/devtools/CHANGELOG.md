@@ -1,5 +1,13 @@
 # typed-natural-query-devtools
 
+## 0.1.1
+
+### Patch Changes
+
+- 5fdfb39: Use a reusable query pipeline for inspector diagnostics, projecting diagnostic fields and applying coalesce to missing error previews without recording inspector-owned executions.
+- Updated dependencies [0486cfb]
+  - typed-natural-query@0.6.0
+
 ## 0.1.0
 
 ### Minor Changes
