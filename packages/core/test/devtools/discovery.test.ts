@@ -13,8 +13,8 @@ afterEach(() => {
 it('discovers direct, registry, and schema queries without reading getters for inspection', () => {
   const store = createQueryDevtools();
   const getter = vi.fn(() => [{ id: 1 }]);
-  const query = store.run(() => createQuery(getter));
-  const registry = store.run(() => createQuery({ item: getter }));
+  const query = store.run(() => createQuery({ collection: getter }));
+  const registry = store.run(() => createQuery({ sources: { item: getter } }));
   const definition = store.run(() => defineQuery({ input: z.object({ id: z.number() }) }));
 
   expect(getter).not.toHaveBeenCalled();
@@ -23,7 +23,7 @@ it('discovers direct, registry, and schema queries without reading getters for i
   expect(registry('items')).toEqual([{ id: 1 }]);
   expect(registry.items('any')).toBe(true);
   expect(definition.on(getter)('none')).toBe(false);
-  expect(definition.build('first where id is 1')(getter)).toEqual({ id: 1 });
+  expect(definition.build('first where id = 1').run(getter)).toEqual({ id: 1 });
   expect(getter).toHaveBeenCalledTimes(5);
   expect(store.getSnapshot().queries).toHaveLength(3);
   expect(store.getSnapshot().executions).toHaveLength(5);
@@ -35,7 +35,7 @@ it('groups repeated bindings under one definition and retains observations befor
   const definition = store.run(() => defineQuery({ input: z.object({ id: z.number() }) }));
 
   for (let id = 0; id < 10; id++) {
-    definition.on([{ id }])('first where id is $id', { id });
+    definition.on([{ id }])('first where id = $id', { where: { id } });
   }
 
   const snapshot = store.getSnapshot();
@@ -52,7 +52,7 @@ it('groups repeated bindings under one definition and retains observations befor
 
 it('shares browser discovery across repeated enable calls and observes existing queries on execution', () => {
   vi.stubGlobal('window', {});
-  const query = createQuery([{ id: 1 }]);
+  const query = createQuery({ collection: [{ id: 1 }] });
   const store = enableQueryDevtools();
 
   expect(enableQueryDevtools()).toBe(store);

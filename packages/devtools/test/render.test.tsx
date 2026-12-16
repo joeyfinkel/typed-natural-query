@@ -25,7 +25,7 @@ it('keeps application children intact during server rendering', () => {
 it('renders query identities and bounded execution previews as escaped text', () => {
   const store = createQueryDevtools();
 
-  store.run(() => createQuery([{ label: '<script>bad()</script>' }])('all'));
+  store.run(() => createQuery({ collection: [{ label: '<script>bad()</script>' }] })('all'));
   const html = renderToStaticMarkup(<Queries snapshot={store.getSnapshot()} />);
 
   expect(html).toContain('all');
@@ -40,7 +40,7 @@ it('filters diagnostics with the library without recording inspector queries', (
   const store = createQueryDevtools({ enabled: true });
 
   store.run(() => {
-    const query = createQuery([{ id: 1 }]);
+    const query = createQuery({ collection: [{ id: 1 }] });
     query('all');
     expect(() => Reflect.apply(query, undefined, ['invalid'])).toThrow();
   });
@@ -53,10 +53,30 @@ it('filters diagnostics with the library without recording inspector queries', (
     const html = renderToStaticMarkup(<>{diagnostics!.render(snapshot)}</>);
 
     expect(html).toContain('invalid');
-    expect(html).not.toContain('where status is error');
+    expect(html).not.toContain("status = 'error'");
     diagnostics!.render(snapshot);
   });
 
+  expect(store.getSnapshot()).toBe(snapshot);
+  store.dispose();
+});
+
+it('shows diagnostic fallback text when value capture is disabled', () => {
+  const store = createQueryDevtools({ enabled: true, captureValues: false });
+
+  store.run(() => {
+    const query = createQuery({ collection: [{ id: 1 }] });
+    query('all');
+    expect(() => Reflect.apply(query, undefined, ['invalid'])).toThrow();
+  });
+
+  const snapshot = store.getSnapshot();
+  const diagnostics = queryTabs.find((tab) => tab.id === 'diagnostics');
+  const html = store.run(() => renderToStaticMarkup(<>{diagnostics!.render(snapshot)}</>));
+
+  expect(html).toContain('invalid');
+  expect(html).toContain('Value capture disabled');
+  expect(snapshot.executions).toHaveLength(2);
   expect(store.getSnapshot()).toBe(snapshot);
   store.dispose();
 });

@@ -16,6 +16,8 @@ import { DocsMobileHeader } from './-components/docs-mobile-header';
 
 import { pageHead } from '../lib/seo';
 
+import { PackageVersion } from '../components/package-version';
+
 export const Route = createFileRoute('/docs/v0/$slug')({
   loader: async ({ params }) => {
     const { default: pages } = await import('../generated/docs.json');
@@ -79,7 +81,7 @@ function Documentation() {
           nav={{
             title: (
               <span className="docs-label">
-                DOCUMENTATION <span>v0.3</span>
+                DOCUMENTATION <PackageVersion />
               </span>
             ),
             url: '/docs/v0/getting-started',

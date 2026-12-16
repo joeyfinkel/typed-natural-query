@@ -18,6 +18,10 @@ import { createPreparedQuery } from '../builder/query.js';
 
 import { executeQuery } from '../runtime/execute.js';
 
+import { createPipeline } from '../pipeline/query.js';
+
+import type { Pipeline, PipelineDefinition } from '../pipeline/types.js';
+
 /** Owns a reusable vocabulary and its collection-independent parse cache. */
 export class QueryDefinition<Shape extends object, Extras> {
   readonly #source: RegisteredSource;
@@ -92,8 +96,14 @@ export class QueryDefinition<Shape extends object, Extras> {
  * @returns A factory accepting optional extra predicates and returning a reusable query definition.
  */
 function createDefinitionFactory<Shape extends object>() {
-  /** Create a reusable field-only vocabulary. */
-  function define(): QueryDefinition<Shape, {}>;
+  /** Create a reusable ordered pipeline definition. */
+  function define(options?: undefined): Pipeline<Shape>;
+
+  /** Define original-row predicates for where stages before projection. */
+  function define<const Extras extends Record<string, unknown>>(options: {
+    extras: { [Name in keyof Extras]: (item: Shape) => boolean };
+    grammar?: never;
+  }): PipelineDefinition<Shape, Extras>;
 
   /**
    * Create a reusable vocabulary with its own parse cache.
@@ -101,6 +111,7 @@ function createDefinitionFactory<Shape extends object>() {
    * @returns A definition that can be bound to any collection matching the shape.
    */
   function define<const Extras extends Record<string, unknown>>(options: {
+    grammar: 'natural';
     extras: { [Name in keyof Extras]: (item: Shape) => boolean };
   }): QueryDefinition<Shape, Extras>;
 
@@ -109,24 +120,51 @@ function createDefinitionFactory<Shape extends object>() {
    * @param options - Optional configuration; only predicates guaranteed to be present are available in queries.
    * @returns A definition with the vocabulary shared by every possible options value.
    */
-  function define<const Options extends { extras?: Record<string, (item: Shape) => boolean> } | undefined>(
+  function define<const Options extends { grammar: 'natural'; extras?: Record<string, (item: Shape) => boolean> | undefined } | undefined>(
     options: Options,
-  ): QueryDefinition<Shape, Options extends { extras: infer Extras } ? Extras : {}>;
+  ): Options extends undefined ? Pipeline<Shape> : QueryDefinition<Shape, Options extends { extras: infer Extras } ? Extras : {}>;
 
-  function define(options?: { extras?: Record<string, (item: Shape) => boolean> }): unknown {
-    return new QueryDefinition<Shape, {}>(options?.extras);
+  function define(options?: { extras?: Record<string, (item: Shape) => boolean> | undefined; grammar?: 'natural' }): unknown {
+    if (options?.grammar === 'natural') {
+      return new QueryDefinition<Shape, {}>(options.extras);
+    }
+
+    if (options !== undefined && Reflect.ownKeys(options).some((key) => key !== 'extras')) {
+      throw new QueryRegistrationError({
+        subject: 'source',
+        reason: 'Pipelines are the default; natural is the only legacy grammar option.',
+      });
+    }
+
+    return createPipeline({ extras: options?.extras });
   }
 
   return define;
 }
 
 /**
- * Infer a reusable vocabulary from an item schema and named predicates.
- * @param options - An item schema and predicates over its output type. Collections already contain output values; filtering does not run schema validation.
- * @returns A reusable definition whose bound results preserve the collection's item subtype.
+ * Infer a reusable pipeline vocabulary from an item schema.
+ * @param options - An item schema. Collections already contain output values; querying does not run schema validation.
+ * @returns Immutable fluent and callable pipelines with inferred fields, parameters and projected results.
  */
 export function defineQuery<const Input extends StandardSchemaV1<unknown, object>, const Extras extends Record<string, unknown>>(options: {
+  /** Standard Schema whose output object supplies the original row vocabulary. */
   input: Input;
+  /** Original-row predicates, available to where stages before projection. */
+  extras: { [Name in keyof Extras]: (item: StandardSchemaV1.InferOutput<Input>) => boolean };
+  grammar?: never;
+}): PipelineDefinition<StandardSchemaV1.InferOutput<Input>, Extras>;
+
+export function defineQuery<const Input extends StandardSchemaV1<unknown, object>>(options: {
+  /** Standard Schema whose output object supplies the original row vocabulary. */
+  input: Input;
+  /** Pipelines are the default and require no grammar option. */
+  grammar?: never;
+}): Pipeline<StandardSchemaV1.InferOutput<Input>>;
+
+export function defineQuery<const Input extends StandardSchemaV1<unknown, object>, const Extras extends Record<string, unknown>>(options: {
+  input: Input;
+  grammar: 'natural';
   extras: { [Name in keyof Extras]: (item: StandardSchemaV1.InferOutput<Input>) => boolean };
 }): QueryDefinition<StandardSchemaV1.InferOutput<Input>, Extras>;
 
@@ -137,6 +175,7 @@ export function defineQuery<const Input extends StandardSchemaV1<unknown, object
  */
 export function defineQuery<const Input extends StandardSchemaV1<unknown, object>>(options: {
   input: Input;
+  grammar: 'natural';
   extras?: undefined;
 }): QueryDefinition<StandardSchemaV1.InferOutput<Input>, {}>;
 
@@ -147,7 +186,7 @@ export function defineQuery<const Input extends StandardSchemaV1<unknown, object
  */
 export function defineQuery<
   const Input extends StandardSchemaV1<unknown, object>,
-  const Options extends { extras?: Record<string, (item: StandardSchemaV1.InferOutput<Input>) => boolean> },
+  const Options extends { grammar: 'natural'; extras?: Record<string, (item: StandardSchemaV1.InferOutput<Input>) => boolean> },
 >(
   options: { input: Input } & Options,
 ): QueryDefinition<StandardSchemaV1.InferOutput<Input>, Options extends { extras: infer Extras } ? Extras : {}>;
@@ -182,5 +221,16 @@ export function defineQuery(options?: unknown): unknown {
     throw new QueryRegistrationError({ subject: 'source', reason: 'Expected a Standard Schema item schema.' });
   }
 
-  return new QueryDefinition(Reflect.get(options, 'extras'));
+  if (Reflect.get(options, 'grammar') === 'natural') {
+    return new QueryDefinition(Reflect.get(options, 'extras'));
+  }
+
+  if (Reflect.ownKeys(options).some((key) => key !== 'input' && key !== 'extras')) {
+    throw new QueryRegistrationError({
+      subject: 'source',
+      reason: 'Pipelines are the default; natural is the only legacy grammar option.',
+    });
+  }
+
+  return createPipeline({ extras: Reflect.get(options, 'extras') });
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 
 import { cn } from '../../lib/cn';
 
@@ -79,7 +79,12 @@ export function QueryStory() {
   }, []);
 
   return (
-    <section ref={story} className="query-story" aria-label="Build a query as you scroll">
+    <section
+      ref={story}
+      className="query-story"
+      aria-label="Build a query as you scroll"
+      style={{ '--story-steps': stages.length } as CSSProperties}
+    >
       <div className="story-steps">
         {stages.map((item, index) => (
           <article key={item.title} data-step={index} className="story-step">
@@ -95,7 +100,9 @@ export function QueryStory() {
       <div className="demo-sticky">
         <div className="mobile-story-heading">
           <div className="mobile-story-progress">
-            <span className="step-number">0{active + 1} / 04 · SCROLL TO BUILD</span>
+            <span className="step-number">
+              {String(active + 1).padStart(2, '0')} / {String(stages.length).padStart(2, '0')} · SCROLL TO BUILD
+            </span>
             <div aria-label="Demo steps">
               {stages.map((item, index) => (
                 <button
@@ -122,7 +129,7 @@ export function QueryStory() {
             <pre>
               <code>
                 <span className="demo-setup">
-                  {'const query = createQuery(products, {\n  extras: { inStock: (p) => p.stock > 0 }\n});\n\n'}
+                  {'const query = createQuery({ collection: products, extras: { inStock: (p) => p.stock > 0 } });\n\n'}
                 </span>
                 <span className="green">{stage.code}</span>
               </code>

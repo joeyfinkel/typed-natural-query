@@ -29,7 +29,7 @@ function inspectorRoot() {
 
 it('shows observations captured before mounting and supports clearing the shared view', async () => {
   const store = createQueryDevtools();
-  store.run(() => createQuery([{ id: 1 }])('first'));
+  store.run(() => createQuery({ collection: [{ id: 1 }] })('first'));
   render(
     <QueryDevtools store={store} defaultOpen>
       <main>Application</main>

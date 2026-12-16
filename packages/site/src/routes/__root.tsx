@@ -8,7 +8,11 @@ import landingStyles from '../landing.css?url';
 
 import { SiteHeader } from '../components/site-header';
 
+import { getPackageVersion } from '../lib/package-version';
+
 export const Route = createRootRoute({
+  loader: () => getPackageVersion(),
+  staleTime: Number.POSITIVE_INFINITY,
   component: RootLayout,
   shellComponent: RootDocument,
   notFoundComponent: NotFound,

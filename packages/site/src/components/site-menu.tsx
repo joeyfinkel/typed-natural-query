@@ -6,6 +6,8 @@ import navigation from '../generated/navigation.json';
 
 import { MenuIcon } from './menu-icon';
 
+import { PackageVersion } from './package-version';
+
 export function SiteMenu() {
   const dialog = useRef<HTMLDialogElement>(null);
   const [isOpen, setIsOpen] = useState(false);
@@ -80,7 +82,7 @@ export function SiteMenu() {
             </a>
           </nav>
           <div className="site-menu-section">
-            DOCUMENTATION <span>v0.3</span>
+            DOCUMENTATION <PackageVersion />
           </div>
           <nav aria-label="Documentation navigation">
             {navigation.map((page) => (

@@ -2,6 +2,8 @@ import { createFileRoute, Link } from '@tanstack/react-router';
 
 import { pageHead } from '../lib/seo';
 
+import { usePackageVersion } from '../lib/package-version';
+
 import { QueryStory } from './-components/query-story';
 
 export const Route = createFileRoute('/')({
@@ -15,6 +17,8 @@ export const Route = createFileRoute('/')({
 });
 
 function Home() {
+  const version = usePackageVersion();
+
   return (
     <main id="main-content" className="landing">
       <section className="hero">
@@ -36,18 +40,22 @@ function Home() {
           </a>
         </div>
         <div className="install-line">
-          <span>$</span>npm i typed-natural-query<span className="install-note">experimental · v0.3</span>
+          <span>$</span>npm i typed-natural-query<span className="install-note">experimental{version ? ` · v${version}` : null}</span>
         </div>
         <div className="hero-code">
           <span className="code-label">A SENTENCE. A TYPE-CHECKED QUERY.</span>
           <code>
             <span className="muted">query(</span>
-            <span className="green">'where inStock and price is at most $budget'</span>
-            <span className="muted">, {'{'} budget: </span>
-            <span className="green">150</span>
-            <span className="muted">{'}'});</span>
+            <span className="green">'where inStock and price &gt; $minimum select name, price'</span>
+            <span className="muted">
+              , {'{'} where: {'{'} minimum:{' '}
+            </span>
+            <span className="green">100</span>
+            <span className="muted">
+              {'}'} {'}'});
+            </span>
           </code>
-          <span className="type-pill">↳ Product[]</span>
+          <span className="type-pill">↳ {'{ name: string; price: number }[]'}</span>
         </div>
         <div className="hero-bottom">
           <span>READABLE BY DESIGN</span>
@@ -83,17 +91,17 @@ function Home() {
               Fields, operators, and literal values follow your item type. Register predicates like <code>inStock</code> to give your domain
               a name.
             </p>
-            <code className="feature-code">'where inStock and category is audio'</code>
+            <code className="feature-code">"where inStock and category = 'audio'"</code>
           </article>
           <article>
             <span>02 / PARAMETERS</span>
             <h3>Dynamic values. Checked arguments.</h3>
             <p>
-              Use <code>$budget</code> in a numeric comparison and the call requires a number. Referenced parameters determine the argument
-              object.
+              Use <code>$minimum</code> in a numeric comparison and the call requires a number. Referenced parameters determine the
+              namespaced options object.
             </p>
             <code className="feature-code">
-              {'{ budget: 150 }'} <b>✓ number</b>
+              {'{ where: { minimum: 100 } }'} <b>✓ number</b>
             </code>
           </article>
           <article>

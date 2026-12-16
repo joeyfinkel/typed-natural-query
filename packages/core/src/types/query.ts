@@ -1,5 +1,7 @@
 import type { Conditions, Suggest, Valid } from './conditions.js';
 
+import type { Show } from './utils.js';
+
 import type { ConcreteKeys, IsConcrete, Tokens } from './syntax.js';
 
 export type Collection = readonly object[] | (() => readonly object[]);
@@ -63,11 +65,7 @@ export type CheckedRegistryDefinition<Definition, Name extends string> = string 
   : [InvalidDefinition<Definition>] extends [never]
     ? true extends IsUnion<EffectivePlural<Definition, Name>>
       ? never
-      : Name extends 'collection'
-        ? [Extract<Definition, Collection>] extends [never]
-          ? unknown
-          : never
-        : unknown
+      : unknown
     : never;
 
 /** Finite subject/operation headers. CheckedQuery validates the supplied filter expression lazily. */
@@ -164,11 +162,11 @@ export type QueryResult<Context, Expression extends string> = Expression extends
     ? never
     : {
         [Name in Subject<Context>]: QueryHead<Tokens<Expression>> extends `first ${Name}`
-          ? CollectionItem<SourceOf<Context[Name]>> | undefined
+          ? Show<CollectionItem<SourceOf<Context[Name]>>> | undefined
           : QueryHead<Tokens<Expression>> extends `any ${Plural<Context, Name>}` | `no ${Plural<Context, Name>}`
             ? boolean
             : QueryHead<Tokens<Expression>> extends Plural<Context, Name>
-              ? CollectionItem<SourceOf<Context[Name]>>[]
+              ? Show<CollectionItem<SourceOf<Context[Name]>>>[]
               : never;
       }[Subject<Context>]
   : never;

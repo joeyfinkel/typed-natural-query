@@ -8,14 +8,14 @@ it('bounds query and execution retention, including a zero history limit', () =>
   const store = createQueryDevtools({ maxQueries: 2, maxExecutions: 1 });
 
   for (let id = 0; id < 5; id++) {
-    store.run(() => createQuery([{ id }])('all'));
+    store.run(() => createQuery({ collection: [{ id }] })('all'));
   }
 
   expect(store.getSnapshot().queries).toHaveLength(2);
   expect(store.getSnapshot().executions).toHaveLength(1);
   const metadata = createQueryDevtools({ maxExecutions: 0 });
 
-  metadata.run(() => createQuery([{ id: 1 }])('all'));
+  metadata.run(() => createQuery({ collection: [{ id: 1 }] })('all'));
   expect(metadata.getSnapshot().executions).toEqual([]);
   expect(metadata.getSnapshot().queries[0]?.executions).toBe(1);
   store.dispose();
@@ -29,7 +29,7 @@ it('notifies asynchronously, tolerates broken subscribers, and cleans subscripti
   store.subscribe(() => {
     throw new Error('Broken inspector');
   });
-  const query = store.run(() => createQuery([{ id: 1 }]));
+  const query = store.run(() => createQuery({ collection: [{ id: 1 }] }));
 
   query('all');
   expect(listener).not.toHaveBeenCalled();
@@ -48,8 +48,8 @@ it('isolates server stores and restores nested synchronous scopes after errors',
   const first = createQueryDevtools();
   const second = createQueryDevtools();
   const automatic = enableQueryDevtools();
-  const one = first.run(() => createQuery([{ id: 1 }]));
-  const two = second.run(() => createQuery([{ id: 2 }]));
+  const one = first.run(() => createQuery({ collection: [{ id: 1 }] }));
+  const two = second.run(() => createQuery({ collection: [{ id: 2 }] }));
 
   expect(() =>
     first.run(() =>
@@ -60,7 +60,7 @@ it('isolates server stores and restores nested synchronous scopes after errors',
   ).toThrow('Exit scope');
   one('all');
   two('all');
-  createQuery([{ id: 3 }])('all');
+  createQuery({ collection: [{ id: 3 }] })('all');
   expect(first.getSnapshot().executions).toHaveLength(1);
   expect(second.getSnapshot().executions).toHaveLength(1);
   expect(automatic.isEnabled).toBe(false);
@@ -74,7 +74,7 @@ it('isolates server stores and restores nested synchronous scopes after errors',
 it('retains no observations when disabled and rejects invalid retention settings', () => {
   const store = createQueryDevtools({ enabled: false });
 
-  store.run(() => createQuery([{ id: 1 }])('all'));
+  store.run(() => createQuery({ collection: [{ id: 1 }] })('all'));
   expect(store.getSnapshot().queries).toEqual([]);
   expect(store.getSnapshot().executions).toEqual([]);
   expect(() => createQueryDevtools({ maxQueries: -1 })).toThrow(RangeError);
