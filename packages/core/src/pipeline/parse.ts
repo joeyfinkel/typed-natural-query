@@ -406,7 +406,7 @@ export function parsePipeline(
       const conditions: Condition[] = [];
 
       if (keyword.text === 'and') {
-        const preceding = stages.at(-1) ?? (operation ? undefined : previous);
+        const preceding = stages.at(-1) ?? (prefixOperation ? undefined : previous);
 
         if (!preceding || preceding.kind === 'select' || preceding.kind === 'order' || preceding.kind === 'group') {
           syntax(expression, 'and must continue the immediately preceding where stage.', keyword.position);

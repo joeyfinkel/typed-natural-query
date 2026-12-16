@@ -18,6 +18,14 @@ declare const grouped: unique symbol;
 /** Marks the key row between group by and its select; symbol keys stay out of field vocabulary. */
 type GroupMarker<Member = unknown> = { readonly [grouped]: Member };
 type FieldAggregate = 'sum' | 'avg' | 'min' | 'max';
+/** Execution-value narrowing can leave a member field entirely nullish; aggregates then return null rather than failing. */
+type OnlyNullish<Value> = [ExpressionParameters<Value>] extends [never]
+  ? [Resolve<Value, object>] extends [never]
+    ? false
+    : [Resolve<Value, object>] extends [null | undefined]
+      ? true
+      : false
+  : false;
 type NullableResult<Value> = [Extract<Resolve<Value, object>, null | undefined>] extends [never] ? never : null;
 type NumberField<Row> = {
   [Key in Field<Row>]: Orderable<Row[Key]> extends true ? ([SortDomain<Row[Key]>] extends [number] ? Key : never) : never;
@@ -33,7 +41,11 @@ type AggregateResult<Name, Row, Key> =
         ? Key extends keyof Member
           ? (Name extends 'sum' | 'avg' ? number : SortDomain<Member[Key]>) | NullableResult<Member[Key]>
           : never
-        : never
+        : Key extends Field<Member>
+          ? OnlyNullish<Member[Key]> extends true
+            ? null
+            : never
+          : never
     : never;
 declare const coalesced: unique symbol;
 type Coalesced<Values extends unknown[]> = { readonly [coalesced]: Values };
@@ -295,7 +307,17 @@ type ProjectMember<Row, Text extends string> =
     : never;
 
 /** Keep fields from each union member correlated across projection. */
-type Projection<Row, Text extends string> = Row extends unknown ? ProjectMember<Row, Text> : never;
+type Projection<Row, Text extends string> = [UnprojectableMember<Row, Text>] extends [never]
+  ? Row extends unknown
+    ? ProjectMember<Row, Text>
+    : never
+  : never;
+/** A field present on only some union members would read undefined from the others, so every member must project. */
+type UnprojectableMember<Row, Text extends string> = Row extends unknown
+  ? [ProjectMember<Row, Text>] extends [never]
+    ? Row
+    : never
+  : never;
 
 type Join<Tokens extends string[], Text extends string = ''> = Tokens extends [infer Head extends string, ...infer Rest extends string[]]
   ? Join<
@@ -403,24 +425,55 @@ type CheckedSelection<Row, Text extends string> =
 type ExpressionParameters<Value> =
   Value extends Parameter<infer Name> ? Name : Value extends Coalesced<infer Arguments> ? ExpressionParameters<Arguments[number]> : never;
 type ProjectionParameters<Row> = Record<ExpressionParameters<Row[keyof Row]>, Scalar>;
-type Requirement<Value, Expected> =
+/** With Reachable, a nonfinal parameter may be nullish only when every later fallback still produces the expected type. */
+type Requirement<Value, Expected, Reachable extends boolean = false> =
   Value extends Parameter<infer Name>
     ? Record<Name, Expected>
     : Value extends Coalesced<infer Arguments>
-      ? CoalesceRequirements<Arguments, Expected>
+      ? CoalesceRequirements<Arguments, Expected, Reachable>
       : object;
-type CoalesceRequirements<Arguments extends unknown[], Expected> = Arguments extends [infer Head, ...infer Rest]
-  ? Requirement<Head, Rest extends [] ? Expected : Expected | null | undefined> & CoalesceRequirements<Rest, Expected>
+type CoalesceRequirements<Arguments extends unknown[], Expected, Reachable extends boolean> = Arguments extends [infer Head, ...infer Rest]
+  ? Requirement<
+      Head,
+      Rest extends []
+        ? Expected
+        :
+            | Expected
+            | (Reachable extends true
+                ? Fallback<Rest, Record<string, Expected>> extends Expected
+                  ? null | undefined
+                  : never
+                : null | undefined),
+      Reachable
+    > &
+      CoalesceRequirements<Rest, Expected, Reachable>
   : object;
+/** Equality only filters, so when a parameter-free argument can already equal the literal, fallbacks need only share its primitive type. */
+type SuppliesLiteral<Arguments extends unknown[], Given> = true extends {
+  [Index in keyof Arguments]: [ExpressionParameters<Arguments[Index]>] extends [never]
+    ? [Resolve<Arguments[Index], object> & Given] extends [never]
+      ? false
+      : true
+    : false;
+}[number]
+  ? true
+  : false;
+type Widen<Value> = Value extends string ? string : Value extends number ? number : Value extends boolean ? boolean : Value;
+type EqualityRequirement<Value, Given> =
+  Value extends Coalesced<infer Arguments>
+    ? SuppliesLiteral<Arguments, Given> extends true
+      ? Requirement<Value, Widen<Given>>
+      : Requirement<Value, Given>
+    : Requirement<Value, Given>;
 type Constraints<Row, Text extends string> =
   Lex<Text> extends [infer Key extends string, '>', string]
     ? Identifier<Key> extends keyof Row
-      ? Requirement<Row[Identifier<Key>], number>
+      ? Requirement<Row[Identifier<Key>], number, true>
       : object
     : Lex<Text> extends [infer Key extends string, '=', infer Right extends string]
       ? Identifier<Key> extends keyof Row
         ? Literal<Right> extends { value: infer Given }
-          ? Requirement<Row[Identifier<Key>], Given>
+          ? EqualityRequirement<Row[Identifier<Key>], Given>
           : object
         : object
       : object;

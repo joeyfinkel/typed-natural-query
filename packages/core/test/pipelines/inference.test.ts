@@ -216,7 +216,8 @@ numeric.run({ select: { fallback: 'wrong' }, where: { minimum: 1 } });
 const literal: { label: 'missing' }[] = prepared.run({ select: { fallback: 'missing' }, where: { expected: 'missing' } });
 const literalFilter = query.select('coalesce(name, $fallback) as label').where("label = 'app'");
 literalFilter.run({ select: { fallback: 'app' } });
-// @ts-expect-error Literal comparisons constrain a referenced fallback.
+literalFilter.run({ select: { fallback: 'other' } });
+// @ts-expect-error Literal comparisons keep a fallback within the literal's primitive type.
 literalFilter.run({ select: { fallback: false } });
 // @ts-expect-error The fallback is required even when the input may be empty.
 query('select coalesce(name, $fallback) as label');
@@ -1275,6 +1276,45 @@ const query = createQuery({ collection: [{ id: 1, kind: 'web' as 'web' | 'backen
     expect(entries[3]).toContain('group by kind select max(name)');
     expect(entries[4]).toContain('group by kind select sum(id) as');
     expect(entries[5]).toContain('group by kind select coalesce(sum(id)');
+  } finally {
+    service.dispose();
+  }
+});
+
+it('addresses review findings on unions, fallbacks, continuations and nullish aggregates', () => {
+  const text = `import { createQuery } from '../src/index.js';
+type Variant = { kind: 'a'; value: number } | { kind: 'b'; message: string };
+const variants = createQuery({ collection: [] as Variant[] });
+// @ts-expect-error A field from only one union member cannot be selected.
+variants('select value');
+// @ts-expect-error The fluent form rejects variant-only fields too.
+variants.select('value');
+const narrowed: { value: number }[] = variants("where kind = 'a' select value");
+const shared: { tag: 'a' | 'b' }[] = variants('select kind as tag');
+const numbers = createQuery({ collection: [{ id: 1 }] });
+const reachable = numbers.select("coalesce($value, 'unset') as value").where('value > 0');
+// @ts-expect-error A nullish first value would reach a non-numeric fallback.
+reachable.run({ select: { value: null } });
+reachable.run({ select: { value: 1 } });
+const numeric = numbers.select('coalesce($value, $fallback) as value').where('value > 0');
+numeric.run({ select: { value: null, fallback: 2 } });
+type Person = { name: string | null };
+const people = createQuery({ collection: [] as Person[] });
+const alice: { label: 'Alice' }[] = people.select('coalesce(name, $fallback) as label').where("label = 'Alice'").run({ select: { fallback: 'Unknown' } });
+const parameterOnly = numbers.select('$label as label').where("label = 'app'");
+// @ts-expect-error A parameter-only projection must still be able to equal the literal.
+parameterOnly.run({ select: { label: 'other' } });
+const continued: { id: number } | undefined = numbers.where('id > 0')('and id > 0 first').run();
+type Sale = { status: 'pending'; region: 'eu'; amount: null } | { status: 'paid'; region: 'eu'; amount: number };
+const sales = createQuery({ collection: [] as Sale[] });
+const pending: { region: 'eu'; total: null }[] = sales('where status = $status group by region select region, sum(amount) as total', { where: { status: 'pending' } });
+const prepared: { region: 'eu'; total: null }[] = sales.build('where status = $status group by region select region, sum(amount) as total').run({ where: { status: 'pending' } });
+const paid: { region: 'eu'; total: number | null }[] = sales('group by region select region, sum(amount) as total');
+`;
+  const service = createService(text);
+
+  try {
+    expect(service.getSemanticDiagnostics(fixturePath).map((diagnostic) => diagnostic.messageText)).toEqual([]);
   } finally {
     service.dispose();
   }

@@ -913,3 +913,11 @@ it('follows sort ordering for min and max and JavaScript arithmetic for sum and 
     expect(() => Reflect.apply(query, undefined, [text]), text).toThrow(QuerySyntaxError);
   }
 });
+
+it('lets a trailing terminal close a continued filter from a callable refinement', () => {
+  const query = createQuery({ collection: items });
+
+  expect(query.where('id > 0')('and id = 2 first').run()).toBe(items[1]);
+  expect(query('where id > 0 and id = 2 first')).toBe(items[1]);
+  expect(() => Reflect.apply(query.build('first where id > 0'), undefined, ['and id = 2 first'])).toThrow(QuerySyntaxError);
+});
