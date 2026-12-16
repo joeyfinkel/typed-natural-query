@@ -10,8 +10,6 @@ import type { Show } from '../types/utils.js';
 
 import type { NormalizeNumber } from '../types/number-text.js';
 
-import type { PostgresSource, PostgresStatement } from '../postgres/types.js';
-
 /** State and parameter inference for the experimental pipeline grammar. */
 declare const parameter: unique symbol;
 
@@ -1280,10 +1278,6 @@ interface Execute<Input, S extends State<unknown>, Bound extends boolean, Operat
 }
 interface Runner<Input, S extends State<unknown>, Bound extends boolean, Operation = 'all', BoundSource = readonly Input[]> {
   run: Execute<Input, S, Bound, Operation, BoundSource>;
-  toPostgres<const Values extends S['select'], const Given extends Options<S, Values>>(
-    source: PostgresSource<Input>,
-    ...options: Arguments<S, true, readonly Input[], Values, Given>
-  ): PostgresStatement<Result<Operation, S, readonly Input[], Values, Given>>;
 }
 type Terminal<Input, S extends State<unknown>, Bound extends boolean, Operation, BoundSource> = Execute<
   Input,
