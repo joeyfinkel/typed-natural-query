@@ -385,7 +385,7 @@
   }
   .query-story {
     display: block;
-    height: 400svh;
+    height: calc(var(--story-steps, 4) * 100svh);
     position: relative;
     padding-inline: 16px;
   }
