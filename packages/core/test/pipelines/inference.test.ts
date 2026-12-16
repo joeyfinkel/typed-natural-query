@@ -1371,6 +1371,12 @@ const other: { tag: 'a' }[] = query.select('$tag as tag').where("tag = 'a' or ta
 query.select('$tag as tag').where("tag = 'a' or tag = 'b'").run({ select: { tag: 'c' } });
 // @ts-expect-error and requires the parameter to satisfy both literals.
 query.select('$tag as tag').where("tag = 'a' and tag = 'b'").run({ select: { tag: 'a' } });
+const ids: { id: 1 | 2 }[] = query('where id = 1 or id = 2');
+const numericTag: { tag: number }[] = query.select('$tag as tag').where("tag = 'a' or tag > 1").run({ select: { tag: 2 } });
+// @ts-expect-error A numeric comparison rejects text even on another branch.
+query.select('$tag as tag').where("tag = 'a' or tag > 1").run({ select: { tag: 'a' } });
+// @ts-expect-error One parameter cannot be both a scalar and a membership list.
+query.where('id = $value or id in $value').run({ where: { value: 2 } });
 `;
   const checked = createService(text);
   const prefix = `import { createQuery } from '../src/index.js'; const query = createQuery({ collection: [] as { id: number }[] });\n`;

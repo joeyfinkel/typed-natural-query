@@ -580,19 +580,35 @@ type ShapeState<S extends State<unknown>, Row, Select extends object, Where exte
 >;
 type IsOptionalProperty<Value, Key extends PropertyKey> = Key extends keyof Value ? ({} extends Pick<Value, Key> ? true : false) : true;
 type PropertyValue<Value, Key extends PropertyKey> = Key extends keyof Value ? Value[Key] : never;
-/** Overlapping or-branch constraints accept either value; a parameter named on only one branch stays required. */
+type OrValue<Left, Right> = [Left] extends [never]
+  ? Right
+  : [Right] extends [never]
+    ? Left
+    : [Left | Right] extends [readonly unknown[]]
+      ? Left | Right
+      : [Left] extends [readonly unknown[]]
+        ? never
+        : [Right] extends [readonly unknown[]]
+          ? never
+          : [Left] extends [number]
+            ? [Right] extends [number]
+              ? Left | Right
+              : Extract<Left | Right, number>
+            : [Right] extends [number]
+              ? Extract<Left | Right, number>
+              : Left | Right;
 type OrProperties<Left, Right> = {
   [Key in keyof Left | keyof Right as IsOptionalProperty<Left, Key> extends true
     ? IsOptionalProperty<Right, Key> extends true
       ? Key
       : never
-    : never]?: PropertyValue<Left, Key> | PropertyValue<Right, Key>;
+    : never]?: OrValue<PropertyValue<Left, Key>, PropertyValue<Right, Key>>;
 } & {
   [Key in keyof Left | keyof Right as IsOptionalProperty<Left, Key> extends true
     ? IsOptionalProperty<Right, Key> extends true
       ? never
       : Key
-    : Key]: PropertyValue<Left, Key> | PropertyValue<Right, Key>;
+    : Key]: OrValue<PropertyValue<Left, Key>, PropertyValue<Right, Key>>;
 };
 type ReplaceWhereHistory<S extends State<unknown>, Text extends string> = {
   history: S extends { history: [...infer Init, ['where', string]] }
