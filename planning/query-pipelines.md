@@ -1,6 +1,6 @@
 # Ordered query pipelines
 
-Status: the core pipeline implementation is delivered in PR #19. This document records implemented decisions and the remaining delivery sequence; grouping beyond count() remains a proposal.
+Status: the core pipeline implementation is delivered in PR #19. This document records implemented decisions and the remaining delivery sequence; only custom aggregates and later grouping follow-ups remain proposals.
 
 ## Inference gate progress
 
@@ -203,7 +203,8 @@ Initially execute stages in a simple, predictable order; preserve input order ex
 - Delivered: trailing first/any/none/all string terminals return execution-only prepared callables, preserve eager stage evaluation, and reject further stages or mixed prefix/trailing operations. Prefix operation strings retain refinable behavior.
 - Delivered: stable multi-key sorting through order by and fluent orderBy. Keys are fields of the current shape whose non-nullish values share one primitive domain; parameter-dependent projected values are rejected statically and mixed runtime domains throw. Text compares by code unit, numbers by value with signed zeros tied and NaN after all numbers, false before true; nullish values tie and default last in both directions with explicit nulls first/last. Sorting copies its input, reads each key once per row in row order, breaks ties by incoming order, and completes before terminals. nulls is reserved so a trailing nulls first never closes the pipeline.
 - Delivered: group by resolved by the immediately following select, in strings, the same refinement, or fluent groupBy(...).select(...). Unresolved grouped states cannot execute, take terminals, filter, or sort, so devtools record only the group key list and the resolving select. Keys are statically known scalar fields; each compares with SameValueZero through nested maps, keeping '1' and 1 and null and undefined apart while NaN and signed zeros group together. Groups keep first-seen order and their first-seen key values; empty input produces no groups. The grouped select reads only keys and count(), which needs an alias and infers number. Later where, order by, select, and repeated group by operate on resolved rows.
-- Next: sum, min, max, and avg with explicit numeric, nullish, and empty-input contracts, each as its own increment.
+- Delivered: sum, avg, min, and max read a single field of the member rows, using the vocabulary before group by. Nullish member values are skipped, and groups without remaining values yield null; nullable fields add null to the inferred result. Sum and avg require number fields and use left-to-right JavaScript arithmetic, so NaN and infinities propagate. Min and max accept sortable fields, keep their domain including literal unions, and return what order by asc or desc would put first, so NaN wins only when it is the only number. Mixed or non-primitive runtime values throw, and aggregates work inside coalesce.
+- Next: settle the remaining follow-ups (collecting member rows, custom reducers, rollups, global aggregation without group by) only on demand.
 - Prepared terminal methods and trailing string terminals are implemented. Execution is eager; do not add short-circuiting that changes observable callback/error behavior.
 
 ## Delivery sequence

@@ -1,7 +1,7 @@
 import { identifier, syntax, tokenize, type Token } from './tokenize.js';
 
 export type Value =
-  | { readonly kind: 'count'; readonly position: number }
+  | { readonly kind: 'aggregate'; readonly name: Aggregate; readonly field: string | undefined; readonly position: number }
   | { readonly kind: 'coalesce'; readonly values: readonly Value[]; readonly position: number }
   | { readonly kind: 'field'; readonly name: string; readonly position: number }
   | { readonly kind: 'literal'; readonly value: string | number | boolean | null | undefined; readonly position: number }
@@ -28,6 +28,18 @@ export type Stage =
   | { readonly kind: 'group'; readonly keys: readonly string[] }
   | { readonly kind: 'conjunction'; readonly conditions: readonly Condition[] };
 export type Operation = 'all' | 'first' | 'any' | 'none';
+export type Aggregate = 'count' | 'sum' | 'avg' | 'min' | 'max';
+
+/** Aggregates in a resolving select read member rows, whose vocabulary is the stage shape before group by. */
+interface Grouping {
+  readonly members: ReadonlySet<string> | undefined;
+}
+
+const aggregates: readonly Aggregate[] = ['count', 'sum', 'avg', 'min', 'max'];
+
+function isAggregate(text: string): text is Aggregate {
+  return aggregates.some((name) => name === text);
+}
 
 export interface ParsedPipeline {
   readonly terminal?: boolean;
@@ -79,17 +91,43 @@ function checkField(name: string, fields: ReadonlySet<string> | undefined, expre
   }
 }
 
-function projectionValue(tokens: Token[], expression: string, fields: ReadonlySet<string> | undefined, grouped = false): Value {
-  if (tokens[0]?.text === 'count' && !tokens[0].quoted && tokens[1]?.text === '(' && !tokens[1].quoted) {
-    if (!grouped) {
-      syntax(expression, 'count() is only available in the select that follows group by.', tokens[0].position);
+function aggregateValue(name: Aggregate, tokens: Token[], expression: string, grouping: Grouping | undefined): Value {
+  const position = tokens[0]?.position ?? 0;
+
+  if (!grouping) {
+    syntax(expression, `${name}() is only available in the select that follows group by.`, position);
+  }
+
+  const closing = tokens.at(-1);
+
+  if (!closing || closing.quoted || closing.text !== ')') {
+    syntax(expression, 'Expected a closing parenthesis.', closing?.position ?? expression.length);
+  }
+
+  if (name === 'count') {
+    if (tokens.length !== 3) {
+      syntax(expression, 'count() takes no arguments.', tokens[2]?.position ?? position);
     }
 
-    if (tokens.length !== 3 || tokens[2]?.text !== ')' || tokens[2].quoted) {
-      syntax(expression, 'count() takes no arguments.', tokens[2]?.position ?? tokens[0].position);
-    }
+    return Object.freeze({ kind: 'aggregate', name, field: undefined, position });
+  }
 
-    return Object.freeze({ kind: 'count', position: tokens[0].position });
+  if (tokens.length !== 4) {
+    syntax(expression, `${name}() takes one field.`, tokens[2]?.position ?? position);
+  }
+
+  const field = identifier(tokens[2], expression);
+
+  checkField(field, grouping.members, expression, tokens[2]?.position ?? position);
+
+  return Object.freeze({ kind: 'aggregate', name, field, position });
+}
+
+function projectionValue(tokens: Token[], expression: string, fields: ReadonlySet<string> | undefined, grouping?: Grouping): Value {
+  const head = tokens[0];
+
+  if (head && !head.quoted && isAggregate(head.text) && tokens[1]?.text === '(' && !tokens[1].quoted) {
+    return aggregateValue(head.text, tokens, expression, grouping);
   }
 
   if (tokens[0]?.text === 'coalesce' && !tokens[0].quoted && tokens[1]?.text === '(') {
@@ -97,7 +135,7 @@ function projectionValue(tokens: Token[], expression: string, fields: ReadonlySe
       syntax(expression, 'Expected a closing parenthesis.', tokens.at(-1)?.position ?? expression.length);
     }
 
-    const values = splitExpressions(tokens.slice(2, -1), expression).map((entry) => projectionValue(entry, expression, fields, grouped));
+    const values = splitExpressions(tokens.slice(2, -1), expression).map((entry) => projectionValue(entry, expression, fields, grouping));
 
     if (values.length < 2) {
       syntax(expression, 'coalesce requires at least two arguments.', tokens[0].position);
@@ -160,7 +198,7 @@ function parseStage(
   expression: string,
   fields: ReadonlySet<string> | undefined,
   extras: ReadonlyMap<string, (row: object) => boolean>,
-  grouped = false,
+  grouping?: Grouping,
 ): Stage {
   if (kind === 'where') {
     const negate = tokens[0]?.text === 'not' && !tokens[0]?.quoted;
@@ -200,7 +238,7 @@ function parseStage(
 
   for (const entry of splitExpressions(tokens, expression)) {
     const hasAlias = entry.at(-2)?.text === 'as' && !entry.at(-2)?.quoted;
-    const selected = projectionValue(hasAlias ? entry.slice(0, -2) : entry, expression, fields, grouped);
+    const selected = projectionValue(hasAlias ? entry.slice(0, -2) : entry, expression, fields, grouping);
     const name = hasAlias
       ? identifier(entry.at(-1), expression)
       : selected.kind === 'field'
@@ -291,6 +329,8 @@ export function parsePipeline(
   const stages: Stage[] = [];
   let continuation = false;
   let fields = incoming;
+  let members: ReadonlySet<string> | undefined;
+
   let index = 0;
   const first = tokens[0];
   const prefixOperation: Operation | undefined =
@@ -341,7 +381,7 @@ export function parsePipeline(
       syntax(expression, `Expected by after ${keyword.text}.`, tokens[index - 1]?.position ?? expression.length);
     }
 
-    const grouping = stages.at(-1)?.kind === 'group';
+    const grouping = stages.at(-1)?.kind === 'group' ? { members } : undefined;
 
     if (grouping && keyword.text !== 'select') {
       syntax(expression, 'group by must be resolved by the select that follows it.', keyword.position);
@@ -406,6 +446,7 @@ export function parsePipeline(
     if (stage.kind === 'select') {
       fields = new Set(stage.fields.map((field) => field.name));
     } else if (stage.kind === 'group') {
+      members = fields;
       fields = new Set(stage.keys);
     }
   }

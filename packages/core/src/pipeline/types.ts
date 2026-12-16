@@ -16,7 +16,25 @@ declare const parameter: unique symbol;
 type Parameter<Name extends string> = { readonly [parameter]: Name };
 declare const grouped: unique symbol;
 /** Marks the key row between group by and its select; symbol keys stay out of field vocabulary. */
-type GroupMarker = { readonly [grouped]: true };
+type GroupMarker<Member = unknown> = { readonly [grouped]: Member };
+type FieldAggregate = 'sum' | 'avg' | 'min' | 'max';
+type NullableResult<Value> = [Extract<Resolve<Value, object>, null | undefined>] extends [never] ? never : null;
+type NumberField<Row> = {
+  [Key in Field<Row>]: Orderable<Row[Key]> extends true ? ([SortDomain<Row[Key]>] extends [number] ? Key : never) : never;
+}[Field<Row>];
+type AggregateField<Name, Row> =
+  Row extends GroupMarker<infer Member> ? (Name extends 'sum' | 'avg' ? NumberField<Member> : OrderableField<Member>) : never;
+/** sum and avg infer numbers; min and max keep the member field's domain; nullable fields add null for groups without values. */
+type AggregateResult<Name, Row, Key> =
+  Row extends GroupMarker<infer Member>
+    ? [Key] extends [never]
+      ? never
+      : Key extends AggregateField<Name, Row>
+        ? Key extends keyof Member
+          ? (Name extends 'sum' | 'avg' ? number : SortDomain<Member[Key]>) | NullableResult<Member[Key]>
+          : never
+        : never
+    : never;
 declare const coalesced: unique symbol;
 type Coalesced<Values extends unknown[]> = { readonly [coalesced]: Values };
 type Fallback<Values extends unknown[], Supplied> = Values extends [infer Head, ...infer Rest]
@@ -190,11 +208,15 @@ type Expression<Row, Tokens extends string[]> = Tokens extends ['coalesce', '(',
     ? [Row] extends [GroupMarker]
       ? { value: number; rest: Rest }
       : never
-    : Tokens extends [infer Head extends string, ...infer Rest extends string[]]
-      ? [Atom<Row, Head>] extends [never]
+    : Tokens extends [infer Name extends FieldAggregate, '(', infer Key extends string, ')', ...infer Rest extends string[]]
+      ? [AggregateResult<Name, Row, Identifier<Key>>] extends [never]
         ? never
-        : { value: Atom<Row, Head>; rest: Rest }
-      : never;
+        : { value: AggregateResult<Name, Row, Identifier<Key>>; rest: Rest }
+      : Tokens extends [infer Head extends string, ...infer Rest extends string[]]
+        ? [Atom<Row, Head>] extends [never]
+          ? never
+          : { value: Atom<Row, Head>; rest: Rest }
+        : never;
 
 type CoalesceArguments<Row, Tokens extends string[], Values extends unknown[] = []> =
   Expression<Row, Tokens> extends infer Parsed
@@ -303,7 +325,16 @@ type CloseCalls<Tokens extends string[], Remaining extends string[] = Tokens, De
     ? CloseCalls<[...Tokens, ')'], [], Tail>
     : Tokens;
 
-type ExpressionHints<Row, Tokens extends string[]> =
+type ExpressionHints<Row, Tokens extends string[]> = Tokens extends [
+  ...infer Prefix extends string[],
+  infer Name extends FieldAggregate,
+  '(',
+]
+  ? `${Join<[...Prefix, Name, '(']>}${Spelling<AggregateField<Name, Row>>})`
+  : Tokens extends [...infer Prefix extends string[], infer Name extends FieldAggregate, '(', string]
+    ? `${Join<[...Prefix, Name, '(']>}${Spelling<AggregateField<Name, Row>>})`
+    : ValueHints<Row, Tokens>;
+type ValueHints<Row, Tokens extends string[]> =
   Expression<Row, Tokens> extends infer Parsed
     ? [Parsed] extends [never]
       ? Tokens extends [...infer Prefix extends string[], infer Last extends string]
@@ -319,7 +350,7 @@ type ExpressionHints<Row, Tokens extends string[]> =
         : never
     : never;
 
-type Aggregates<Row> = [Row] extends [GroupMarker] ? 'count() as' : never;
+type Aggregates<Row> = [Row] extends [GroupMarker] ? 'count() as' | `${FieldAggregate}(` : never;
 type SelectionEnd<Row, Tokens extends string[], Used> = Tokens extends []
   ? Spelling<Exclude<Field<Row>, keyof Used>> | 'coalesce(' | Aggregates<Row>
   : Tokens extends [infer Value extends string]
@@ -587,7 +618,9 @@ type GroupKeys<Row, Tokens extends string[], Keys extends string = never> = Toke
           : never
       : never
   : never;
-type GroupRow<Row, Keys extends PropertyKey> = Row extends unknown ? Pick<Row, Extract<Keys, keyof Row>> & GroupMarker : never;
+type GroupKeyRow<Row, Keys extends PropertyKey> = Row extends unknown ? Pick<Row, Extract<Keys, keyof Row>> : never;
+/** Every key row carries the whole member union, since one group can contain rows from several union members. */
+type GroupRow<Row, Keys extends PropertyKey> = GroupKeyRow<Row, Keys> & GroupMarker<Row>;
 type GroupHints<Row, Tokens extends string[], Prefix extends string = ''> = Tokens extends [
   infer Key extends string,
   ...infer Rest extends string[],

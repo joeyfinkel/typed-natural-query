@@ -1201,3 +1201,81 @@ const query = createQuery({ collection: [{ id: 1, kind: 'web' as 'web' | 'backen
     service.dispose();
   }
 });
+
+it('infers aggregate results, nullable fallbacks and valid argument domains', () => {
+  const text = `import { createQuery } from '../src/index.js';
+type Sale = { region: 'eu' | 'us'; amount: number | null; units: number; product: 'a' | 'b'; rush: boolean; label: string | number; tags: string[] };
+const query = createQuery({ collection: [] as Sale[] });
+const rows: { region: 'eu' | 'us'; total: number | null; mean: number | null; count: number; most: number; cheapest: 'a' | 'b'; rushed: boolean }[] =
+  query('group by region select region, sum(amount) as total, avg(amount) as mean, sum(units) as count, max(units) as most, min(product) as cheapest, max(rush) as rushed');
+const exact: { units: number }[] = query('group by region select sum(units) as units');
+const fallback: { total: number }[] = query('group by region select coalesce(sum(amount), 0) as total');
+const downstream: { region: 'eu' | 'us' }[] = query('group by region select region, sum(units) as total where total > $minimum order by total select region', { where: { minimum: 1 } });
+const aliased: { area: 'eu' | 'us'; low: number }[] = query('select region as area, units as value group by area select area, min(value) as low');
+const fluent: { rush: boolean; high: number | null }[] = query.groupBy('rush').select('rush, max(amount) as high').run();
+// @ts-expect-error sum requires a number field.
+query('group by region select sum(product) as total');
+// @ts-expect-error avg requires a number field.
+query('group by region select avg(rush) as mean');
+// @ts-expect-error min requires a single primitive domain.
+query('group by region select min(label) as low');
+// @ts-expect-error Arrays cannot be aggregated.
+query('group by region select max(tags) as high');
+// @ts-expect-error Aggregates are only available after group by.
+query('select sum(units) as total');
+// @ts-expect-error Aggregates need an alias.
+query('group by region select sum(units)');
+// @ts-expect-error Aggregates read fields of the grouped rows.
+query('select region group by region select sum(units) as total');
+`;
+  const service = createService(text);
+
+  try {
+    expect(service.getSemanticDiagnostics(fixturePath).map((diagnostic) => diagnostic.messageText)).toEqual([]);
+  } finally {
+    service.dispose();
+  }
+});
+
+it('completes aggregate names and their valid member fields', () => {
+  const prefix = `import { createQuery } from '../src/index.js';
+const query = createQuery({ collection: [{ id: 1, kind: 'web' as 'web' | 'backend', name: 'x', tags: ['a'] }] });\n`;
+  const calls = [
+    "query('group by kind select ');",
+    "query('group by kind select sum(');",
+    "query('group by kind select max(');",
+    "query('group by kind select max(na');",
+    "query('group by kind select sum(id) ');",
+    "query('group by kind select coalesce(sum(');",
+  ];
+  const text = prefix + calls.join('\n');
+  const service = createService(text);
+
+  try {
+    const entries = calls.map((call) =>
+      service
+        .getCompletionsAtPosition(fixturePath, text.indexOf(call, prefix.length) + call.length - 3, {})
+        ?.entries.map((entry) => entry.name),
+    );
+
+    expect(entries[0]).toEqual(
+      expect.arrayContaining([
+        'group by kind select sum(',
+        'group by kind select avg(',
+        'group by kind select min(',
+        'group by kind select max(',
+      ]),
+    );
+    expect(entries[1]).toContain('group by kind select sum(id)');
+    expect(entries[1]).not.toContain('group by kind select sum(name)');
+    expect(entries[2]).toEqual(
+      expect.arrayContaining(['group by kind select max(id)', 'group by kind select max(kind)', 'group by kind select max(name)']),
+    );
+    expect(entries[2]).not.toContain('group by kind select max(tags)');
+    expect(entries[3]).toContain('group by kind select max(name)');
+    expect(entries[4]).toContain('group by kind select sum(id) as');
+    expect(entries[5]).toContain('group by kind select coalesce(sum(id)');
+  } finally {
+    service.dispose();
+  }
+});

@@ -71,7 +71,12 @@ function requirements(stages: readonly Stage[]) {
 /** Groups use SameValueZero per key through nested maps: '1' and 1 differ, null and undefined differ, NaN matches NaN, and -0 matches 0. */
 interface Group {
   readonly row: Record<string, unknown>;
-  count: number;
+  readonly members: object[];
+}
+
+interface Grouped {
+  readonly members: ReadonlyMap<object, readonly object[]>;
+  readonly subject: string;
 }
 
 interface GroupLevel {
@@ -123,12 +128,12 @@ function groupRows(rows: readonly object[], keys: readonly string[], subject: st
       keys.forEach((key, position) => {
         Object.defineProperty(output, key, { value: values[position], enumerable: true, writable: true, configurable: true });
       });
-      group = { row: output, count: 0 };
+      group = { row: output, members: [] };
       level.group = group;
       groups.push(group);
     }
 
-    group.count++;
+    group.members.push(row);
   }
 
   return groups;
@@ -138,16 +143,78 @@ function projectionParameters(value: Value): string[] {
   return value.kind === 'parameter' ? [value.name] : value.kind === 'coalesce' ? value.values.flatMap(projectionParameters) : [];
 }
 
-function evaluate(value: Value, row: object, parameters: ReadonlyMap<string, unknown>, counts?: ReadonlyMap<object, number>): unknown {
-  if (value.kind === 'count') {
-    return counts?.get(row) ?? 0;
+/**
+ * sum and avg add non-nullish numbers with JavaScript arithmetic; min and max return what order by asc or desc would put first.
+ * Nullish member values are skipped, and a group without remaining values yields null.
+ */
+function aggregate(value: Extract<Value, { kind: 'aggregate' }>, members: readonly object[], subject: string) {
+  const { field, name } = value;
+
+  if (field === undefined) {
+    return members.length;
+  }
+
+  function fail(reason: string): never {
+    throw new QueryEvaluationError({ subject, field }, { cause: new TypeError(reason) });
+  }
+
+  const values: SortValue[] = [];
+
+  for (const member of members) {
+    let item: unknown;
+
+    try {
+      item = Reflect.get(member, field);
+    } catch (cause) {
+      throw new QueryEvaluationError({ subject, field }, { cause });
+    }
+
+    if (item === null || item === undefined) {
+      continue;
+    }
+
+    if (name === 'sum' || name === 'avg') {
+      if (typeof item !== 'number') {
+        fail(`${name}() requires numbers.`);
+      }
+    } else if (typeof item !== 'string' && typeof item !== 'number' && typeof item !== 'boolean') {
+      fail(`${name}() requires strings, numbers, or booleans.`);
+    } else if (values.length > 0 && typeof values[0] !== typeof item) {
+      fail(`${name}() requires values of one primitive type.`);
+    }
+
+    values.push(item);
+  }
+
+  if (values.length === 0) {
+    return null;
+  }
+
+  if (name === 'sum' || name === 'avg') {
+    let total = 0;
+
+    for (const item of values) {
+      total += Number(item);
+    }
+
+    return name === 'sum' ? total : total / values.length;
+  }
+
+  const key: SortKey = { field, direction: name === 'min' ? 'asc' : 'desc', nulls: 'last', position: value.position };
+
+  return values.reduce((best, item) => (compareKey(item, best, key) < 0 ? item : best));
+}
+
+function evaluate(value: Value, row: object, parameters: ReadonlyMap<string, unknown>, grouped?: Grouped): unknown {
+  if (value.kind === 'aggregate') {
+    return aggregate(value, grouped?.members.get(row) ?? [], grouped?.subject ?? '');
   }
 
   if (value.kind === 'coalesce') {
     let result: unknown;
 
     for (const argument of value.values) {
-      result = evaluate(argument, row, parameters, counts);
+      result = evaluate(argument, row, parameters, grouped);
 
       if (result !== null && result !== undefined) {
         return result;
@@ -408,14 +475,14 @@ export function executePipeline(
 ) {
   const values = parameters(stages, args);
   let rows: readonly object[] = read();
-  let counts: ReadonlyMap<object, number> | undefined;
+  let grouped: Grouped | undefined;
 
   for (const stage of stages) {
     try {
       if (stage.kind === 'group') {
         const groups = groupRows(rows, stage.keys, subject);
         rows = groups.map((group) => group.row);
-        counts = new Map(groups.map((group) => [group.row, group.count]));
+        grouped = { members: new Map(groups.map((group) => [group.row, group.members])), subject };
         continue;
       }
 
@@ -429,13 +496,13 @@ export function executePipeline(
           const output: Record<string, unknown> = {};
 
           for (const field of stage.fields) {
-            const value = evaluate(field.value, row, values.select, counts);
+            const value = evaluate(field.value, row, values.select, grouped);
             Object.defineProperty(output, field.name, { value, enumerable: true, writable: true, configurable: true });
           }
 
           return output;
         });
-        counts = undefined;
+        grouped = undefined;
       }
     } catch (cause) {
       if (cause instanceof QueryEvaluationError) {

@@ -82,6 +82,7 @@ const membership: {kind: 'web'}[] = createQuery({ collection: parts })('where ki
 const trailing: {id: number} | undefined = createQuery({ collection: parts }).build('select id first').run();
 const sorted: {id: number} | undefined = createQuery({ collection: parts }).orderBy('id desc').select('id').first().run();
 const grouped: {kind: 'web' | 'backend'; total: number}[] = createQuery({ collection: parts }).groupBy('kind').select('kind, count() as total').run();
+const aggregated: {kind: 'web' | 'backend'; total: number; last: number}[] = createQuery({ collection: parts })('group by kind select kind, sum(id) as total, max(id) as last');
 // @ts-expect-error Grouped selects only read grouping keys.
 createQuery({ collection: parts })('group by kind select id');
 // @ts-expect-error Sort keys must exist on the current shape.
@@ -161,6 +162,7 @@ assert.deepEqual(pipeline('where id in $ids select id', {where: {ids: [1]}}), [{
 assert.deepEqual(pipeline.build('select id first').run(), {id: 1});
 assert.deepEqual(createQuery({collection: [{id: 1}, {id: 2}]})('order by id desc select id'), [{id: 2}, {id: 1}]);
 assert.deepEqual(createQuery({collection: [{k: 'a'}, {k: 'b'}, {k: 'a'}]})('group by k select k, count() as total'), [{k: 'a', total: 2}, {k: 'b', total: 1}]);
+assert.deepEqual(createQuery({collection: [{k: 'a', n: 1}, {k: 'a', n: null}, {k: 'a', n: 4}]})('group by k select sum(n) as total, avg(n) as mean, max(n) as high'), [{total: 5, mean: 2.5, high: 4}]);
 assert.deepEqual(pipeline.select('id, $label as label').where('label = $expected')({select: {label: 'app'}, where: {expected: 'app'}}), [{id: 1, label: 'app'}]);
 assert.deepEqual(createQuery({ sources: {part: parts} })('parts select id'), [{id: 1}]);
 const registry = createQuery({sources: {part: parts}});

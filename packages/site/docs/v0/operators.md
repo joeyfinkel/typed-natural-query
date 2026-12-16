@@ -69,7 +69,7 @@ rows;
 
 `coalesce` takes at least two arguments and returns the first value that is neither null nor undefined. It reads arguments from left to right and stops after a non-nullish result, so an unused field getter is not evaluated. False, zero, and empty text are retained. If every argument is nullish, the final argument's value is returned.
 
-Arguments can be fields, scalar literals, required parameters, nested `coalesce` calls, or `count()` in the select that resolves a group. All referenced parameters must be supplied even when a fallback is not evaluated. The inferred result follows the possible fallback paths and supplied parameter types. Completion suggestions include incoming fields, nested calls, and the `as` boundary after a complete expression. Arbitrary functions and arithmetic are not supported.
+Arguments can be fields, scalar literals, required parameters, nested `coalesce` calls, or aggregates in the select that resolves a group. All referenced parameters must be supplied even when a fallback is not evaluated. The inferred result follows the possible fallback paths and supplied parameter types. Completion suggestions include incoming fields, nested calls, and the `as` boundary after a complete expression. Arbitrary functions and arithmetic are not supported.
 
 ## Sort rows
 
@@ -126,12 +126,26 @@ busy;
 const perRegion = query.groupBy('region').select('region, count() as total').run();
 ```
 
-`group by` collects the incoming rows into one group per distinct combination of its comma-separated keys. The `select` that immediately follows resolves each group into a new row. That `select` can read the grouping keys but no other field; it also accepts aliases, scalar literals, parameters, `coalesce`, and `count()`, which returns the number of rows in the group. Selected directly, `count()` needs an alias; inside `coalesce`, only the outer expression does. Later stages, including another `group by`, work on those resolved rows; filter on a count with an ordinary `where`.
+`group by` collects the incoming rows into one group per distinct combination of its comma-separated keys. The `select` that immediately follows resolves each group into a new row. On its own, a field in that `select` must be a grouping key, though aggregate arguments can read any field from before `group by`. It also accepts aliases, scalar literals, parameters, `coalesce`, and aggregates. Selected directly, an aggregate needs an alias; inside `coalesce`, only the outer expression does. Later stages, including another `group by`, work on those resolved rows; filter on a count with an ordinary `where`.
 
-Every `group by` must be followed by its `select` in the same string, or through `.groupBy(...).select(...)`. A pipeline cannot end, take a terminal, filter, or sort between the two. `count()` is unavailable anywhere else.
+Every `group by` must be followed by its `select` in the same string, or through `.groupBy(...).select(...)`. A pipeline cannot end, take a terminal, filter, or sort between the two. Aggregates are unavailable anywhere else.
 
 Keys must be fields whose values are text, numbers, booleans, null, or undefined; TypeScript rejects arrays, objects, and projected values that depend on parameters, and execution throws a `QueryEvaluationError` for other values. Each key compares like a JavaScript `Map` key: `'1'` and `1` are different groups, null and undefined are different groups, `NaN` groups with `NaN`, and `-0` groups with `0`. Multiple keys are compared individually rather than joined into text.
 
 Groups appear in the order their first row was seen; add `order by` to sort them. An empty input produces no groups. Grouping reads all of its incoming rows before later stages and terminals run, and it does not mutate the source.
+
+### Aggregates
+
+| Aggregate    | Result                                          | Argument                                                 |
+| ------------ | ----------------------------------------------- | -------------------------------------------------------- |
+| `count()`    | Number of rows in the group                     | None                                                     |
+| `sum(field)` | Total of the non-nullish values                 | A number field                                           |
+| `avg(field)` | Mean of the non-nullish values                  | A number field                                           |
+| `min(field)` | The value `order by field asc` would put first  | A field that `order by` accepts: text, numbers, booleans |
+| `max(field)` | The value `order by field desc` would put first | A field that `order by` accepts: text, numbers, booleans |
+
+Aggregate arguments name fields of the rows being grouped, not only the grouping keys, including aliases projected before `group by`. Null and undefined values are skipped. When a group has no other values, `sum`, `avg`, `min`, and `max` return null, so a nullable field adds `| null` to the inferred result; use `coalesce(sum(amount), 0) as total` for a different fallback. `count()` always returns the full row count.
+
+`sum` and `avg` add values from left to right with JavaScript arithmetic, so `NaN` and infinities propagate. `min` and `max` keep the field's type, including literal unions, and follow the [sorting rules](#sort-rows): text compares by code unit, false sorts before true, and `NaN` is chosen only when a group has no other numbers. Execution throws a `QueryEvaluationError` if `sum` or `avg` meet a non-number. For `min` and `max`, the values left after skipping null and undefined must all be strings, all numbers, or all booleans; anything else throws.
 
 Use [parameters](./parameters-and-predicates.md) for dynamic values and [reusable pipelines](./reusable-queries.md) for shared projections.

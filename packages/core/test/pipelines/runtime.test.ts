@@ -817,3 +817,99 @@ it('evaluates the whole input before grouped terminals and rejects unresolved gr
   expect(Object.keys(plain.groupBy('kind'))).toEqual(['select']);
   expect(() => Reflect.apply(plain.build('where id > 0'), undefined, ['group by kind'])).toThrow(QuerySyntaxError);
 });
+
+it('aggregates member fields with sum, avg, min and max contracts', () => {
+  interface Sale {
+    region: 'eu' | 'us' | 'apac';
+    amount: number | null;
+    product: string;
+    rush: boolean;
+  }
+
+  const sales: Sale[] = [
+    { region: 'eu', amount: 10, product: 'b', rush: false },
+    { region: 'us', amount: null, product: 'a', rush: true },
+    { region: 'eu', amount: 5, product: 'c', rush: true },
+    { region: 'eu', amount: null, product: 'a', rush: false },
+    { region: 'us', amount: null, product: 'd', rush: false },
+    { region: 'apac', amount: 4, product: 'B', rush: false },
+  ];
+  const query = createQuery({ collection: sales });
+
+  expect(
+    query(
+      'group by region select region, count() as rows, sum(amount) as total, avg(amount) as mean, min(amount) as low, max(product) as last, min(rush) as anyCalm, max(rush) as anyRush',
+    ),
+  ).toEqual([
+    { region: 'eu', rows: 3, total: 15, mean: 7.5, low: 5, last: 'c', anyCalm: false, anyRush: true },
+    { region: 'us', rows: 2, total: null, mean: null, low: null, last: 'd', anyCalm: false, anyRush: true },
+    { region: 'apac', rows: 1, total: 4, mean: 4, low: 4, last: 'B', anyCalm: false, anyRush: false },
+  ]);
+  expect(
+    query('group by region select region, coalesce(sum(amount), 0) as total where total > $minimum order by total desc select region', {
+      where: { minimum: 3 },
+    }),
+  ).toEqual([{ region: 'eu' }, { region: 'apac' }]);
+  expect(query.groupBy('rush').select('rush, max(amount) as high, min(product) as earliest').run()).toEqual([
+    { rush: false, high: 10, earliest: 'B' },
+    { rush: true, high: 5, earliest: 'a' },
+  ]);
+  expect(query('select region as area, amount as value group by area select area, sum(value) as total first')).toEqual({
+    area: 'eu',
+    total: 15,
+  });
+});
+
+it('follows sort ordering for min and max and JavaScript arithmetic for sum and avg', () => {
+  const numbers = createQuery({
+    collection: [
+      { team: 'a', value: Number.NaN },
+      { team: 'a', value: 2 },
+      { team: 'a', value: -1 },
+      { team: 'b', value: Number.NaN },
+      { team: 'c', value: Number.POSITIVE_INFINITY },
+      { team: 'c', value: 1 },
+    ],
+  });
+
+  const rows = numbers('group by team select team, min(value) as low, max(value) as high, sum(value) as total, avg(value) as mean');
+
+  expect(rows[0]).toEqual({ team: 'a', low: -1, high: 2, total: Number.NaN, mean: Number.NaN });
+  expect(rows[1]).toEqual({ team: 'b', low: Number.NaN, high: Number.NaN, total: Number.NaN, mean: Number.NaN });
+  expect(rows[2]).toEqual({
+    team: 'c',
+    low: 1,
+    high: Number.POSITIVE_INFINITY,
+    total: Number.POSITIVE_INFINITY,
+    mean: Number.POSITIVE_INFINITY,
+  });
+  const invalid = createQuery({
+    collection: [
+      { team: 'a', value: 1 as unknown },
+      { team: 'a', value: '2' },
+    ],
+  });
+
+  for (const text of [
+    'group by team select sum(value) as total',
+    'group by team select avg(value) as mean',
+    'group by team select min(value) as low',
+    'group by team select max(value) as high',
+  ]) {
+    expect(() => Reflect.apply(invalid, undefined, [text]), text).toThrow(QueryEvaluationError);
+  }
+
+  const query = createQuery({ collection: items });
+
+  for (const text of [
+    'select sum(id) as total',
+    'group by kind select sum() as total',
+    'group by kind select sum(id, archived) as total',
+    'group by kind select sum(id)',
+
+    'select id group by id select max(kind) as high',
+    'group by kind select sum(id as total',
+  ]) {
+    expect(() => Reflect.apply(query, undefined, [text]), text).toThrow(QuerySyntaxError);
+  }
+});
