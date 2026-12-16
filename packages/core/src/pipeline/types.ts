@@ -14,6 +14,9 @@ import type { NormalizeNumber } from '../types/number-text.js';
 declare const parameter: unique symbol;
 
 type Parameter<Name extends string> = { readonly [parameter]: Name };
+declare const grouped: unique symbol;
+/** Marks the key row between group by and its select; symbol keys stay out of field vocabulary. */
+type GroupMarker = { readonly [grouped]: true };
 declare const coalesced: unique symbol;
 type Coalesced<Values extends unknown[]> = { readonly [coalesced]: Values };
 type Fallback<Values extends unknown[], Supplied> = Values extends [infer Head, ...infer Rest]
@@ -183,11 +186,15 @@ type Atom<Row, Text extends string> = Text extends `$${string}`
 
 type Expression<Row, Tokens extends string[]> = Tokens extends ['coalesce', '(', ...infer Rest extends string[]]
   ? CoalesceArguments<Row, Rest>
-  : Tokens extends [infer Head extends string, ...infer Rest extends string[]]
-    ? [Atom<Row, Head>] extends [never]
-      ? never
-      : { value: Atom<Row, Head>; rest: Rest }
-    : never;
+  : Tokens extends ['count', '(', ')', ...infer Rest extends string[]]
+    ? [Row] extends [GroupMarker]
+      ? { value: number; rest: Rest }
+      : never
+    : Tokens extends [infer Head extends string, ...infer Rest extends string[]]
+      ? [Atom<Row, Head>] extends [never]
+        ? never
+        : { value: Atom<Row, Head>; rest: Rest }
+      : never;
 
 type CoalesceArguments<Row, Tokens extends string[], Values extends unknown[] = []> =
   Expression<Row, Tokens> extends infer Parsed
@@ -312,12 +319,14 @@ type ExpressionHints<Row, Tokens extends string[]> =
         : never
     : never;
 
+type Aggregates<Row> = [Row] extends [GroupMarker] ? 'count() as' : never;
 type SelectionEnd<Row, Tokens extends string[], Used> = Tokens extends []
-  ? Spelling<Exclude<Field<Row>, keyof Used>> | 'coalesce('
+  ? Spelling<Exclude<Field<Row>, keyof Used>> | 'coalesce(' | Aggregates<Row>
   : Tokens extends [infer Value extends string]
     ?
         | Spelling<Exclude<Field<Row>, keyof Used>>
         | 'coalesce('
+        | Aggregates<Row>
         | ([Entry<Row, Tokens>] extends [never]
             ? Value extends `$${string}`
               ? [ParameterName<Value>] extends [never]
@@ -553,7 +562,68 @@ type Order<S extends State<unknown>, Text extends string> = State<
 > &
   History<S, ['order', Text]> & { filtering: false };
 
-type Stage<S extends State<unknown>, Text extends string> = Text extends `select ${infer Body}`
+/** Grouping keys must be statically known scalar fields; equality is SameValueZero per key. */
+type Groupable<Value> = [ExpressionParameters<Value>] extends [never]
+  ? [Resolve<Value, object>] extends [never]
+    ? false
+    : [Resolve<Value, object>] extends [Scalar]
+      ? true
+      : false
+  : false;
+type GroupableField<Row> = {
+  [Key in Field<Row>]: Groupable<Row[Key]> extends true ? Key : never;
+}[Field<Row>];
+type GroupKeys<Row, Tokens extends string[], Keys extends string = never> = Tokens extends [
+  infer Key extends string,
+  ...infer Rest extends string[],
+]
+  ? [Identifier<Key>] extends [never]
+    ? never
+    : Identifier<Key> extends GroupableField<Row>
+      ? Rest extends []
+        ? Keys | Identifier<Key>
+        : Rest extends [',', ...infer Tail extends string[]]
+          ? GroupKeys<Row, Tail, Keys | Identifier<Key>>
+          : never
+      : never
+  : never;
+type GroupRow<Row, Keys extends PropertyKey> = Row extends unknown ? Pick<Row, Extract<Keys, keyof Row>> & GroupMarker : never;
+type GroupHints<Row, Tokens extends string[], Prefix extends string = ''> = Tokens extends [
+  infer Key extends string,
+  ...infer Rest extends string[],
+]
+  ? Rest extends [',', ...infer Tail extends string[]]
+    ? [GroupKeys<Row, [Key]>] extends [never]
+      ? never
+      : GroupHints<Row, Tail, `${Prefix}${Key}, `>
+    : Rest extends []
+      ? `${Prefix}${Spelling<GroupableField<Row>>}` | ([GroupKeys<Row, [Key]>] extends [never] ? never : `${Prefix}${Key},`)
+      : never
+  : `${Prefix}${Spelling<GroupableField<Row>>}`;
+type Group<S extends State<unknown>, Text extends string> = State<
+  GroupRow<S['row'], GroupKeys<S['row'], Lex<Text>>>,
+  S['select'],
+  S['where'],
+  true,
+  S['operation'],
+  never
+> &
+  History<S, ['group', Text]> & { filtering: false; grouped: true };
+type CheckedGroup<Row, Text extends string> =
+  Single<Text> extends true
+    ?
+        | ([Lex<Text>] extends [never] ? never : [GroupKeys<Row, Lex<Text>>] extends [never] ? never : Text)
+        | Exclude<GroupHints<Row, HintTokens<Text>>, Text>
+    : never;
+
+type Stage<S extends State<unknown>, Text extends string> = S extends { grouped: true }
+  ? Text extends `select ${infer Body}`
+    ? [Projection<S['row'], Body>] extends [never]
+      ? never
+      : Select<S, Body>
+    : never
+  : UngroupedStage<S, Text>;
+type UngroupedStage<S extends State<unknown>, Text extends string> = Text extends `select ${infer Body}`
   ? [Projection<S['row'], Body>] extends [never]
     ? never
     : Select<S, Body>
@@ -569,17 +639,29 @@ type Stage<S extends State<unknown>, Text extends string> = Text extends `select
         ? ValidOrder<S['row'], Body> extends true
           ? Order<S, Body>
           : never
-        : never;
+        : Text extends `group by ${infer Body}`
+          ? Single<Body> extends true
+            ? [Lex<Body>] extends [never]
+              ? never
+              : [GroupKeys<S['row'], Lex<Body>>] extends [never]
+                ? never
+                : Group<S, Body>
+            : never
+          : never;
 type Scan<S extends State<unknown>, Tokens extends string[], Current extends string = ''> = Tokens extends [
   infer Word extends string,
   ...infer Rest extends string[],
 ]
-  ? Word extends 'select' | 'where' | 'and' | 'order'
+  ? Word extends 'select' | 'where' | 'and' | 'order' | 'group'
     ? Current extends ''
       ? Scan<S, Rest, Word>
       : Scan<Stage<S, Current>, Rest, Word>
     : Scan<S, Rest, `${Current} ${Word}`>
-  : Stage<S, Current>;
+  : Stage<S, Current> extends infer Last extends State<unknown>
+    ? Last extends { grouped: true }
+      ? never
+      : Last
+    : never;
 type WithOperation<S extends State<unknown>, ResultOperation extends Operation> = State<
   S['row'],
   S['select'],
@@ -631,14 +713,20 @@ type StageHints<S extends State<unknown>, Tokens extends string[]> = Tokens exte
         : never
       : Tokens extends ['order', 'by', ...infer Body extends string[]]
         ? `order by ${OrderHints<S['row'], Body>}`
-        : 'select' | 'where' | 'order by' | (S extends { filtering: true } ? 'and' : never);
+        : Tokens extends ['group', 'by', ...infer Body extends string[]]
+          ? `group by ${GroupHints<S['row'], Body>}`
+          : S extends { grouped: true }
+            ? 'select'
+            : 'select' | 'where' | 'order by' | 'group by' | (S extends { filtering: true } ? 'and' : never);
 
 type TerminalHints<S extends State<unknown>, Tokens extends string[]> = S extends { prefixed: true }
   ? never
   : Tokens extends [...infer Previous extends string[], infer Last extends string]
     ? [Stage<S, Join<Previous>>] extends [never]
       ? never
-      : `${Join<Previous>} ${Extract<Operation, `${Last}${string}`>}`
+      : Stage<S, Join<Previous>> extends { grouped: true }
+        ? never
+        : `${Join<Previous>} ${Extract<Operation, `${Last}${string}`>}`
     : never;
 
 /** Walk completed stages before offering suggestions against the vocabulary at the cursor. */
@@ -648,7 +736,7 @@ type PipelineHints<
   Current extends string[] = [],
   Prefix extends string = '',
 > = Tokens extends [infer Head extends string, ...infer Rest extends string[]]
-  ? Head extends 'select' | 'where' | 'and' | 'order'
+  ? Head extends 'select' | 'where' | 'and' | 'order' | 'group'
     ? Current extends []
       ? PipelineHints<S, Rest, [Head], Prefix>
       : [Stage<S, Join<Current>>] extends [never]
@@ -660,7 +748,9 @@ type PipelineHints<
       | `${Prefix}${TerminalHints<S, Current>}`
       | ([Stage<S, Join<Current>>] extends [never]
           ? never
-          : `${Prefix}${Join<Current>} ${'select' | 'where' | 'order by' | (Stage<S, Join<Current>> extends { filtering: true } ? 'and' : never) | (S extends { prefixed: true } ? never : Operation)}`);
+          : Stage<S, Join<Current>> extends { grouped: true }
+            ? `${Prefix}${Join<Current>} select`
+            : `${Prefix}${Join<Current>} ${'select' | 'where' | 'order by' | 'group by' | (Stage<S, Join<Current>> extends { filtering: true } ? 'and' : never) | (S extends { prefixed: true } ? never : Operation)}`);
 
 interface Subject {
   name: string;
@@ -756,7 +846,9 @@ type ExecutionRow<Row, Steps extends unknown[], Values, Given> = Steps extends [
       ? ExecutionRow<ParameterEquality<Row, Text, Given>, Rest, Values, Given>
       : Step extends ['order', string]
         ? ExecutionRow<Row, Rest, Values, Given>
-        : never
+        : Step extends ['group', infer Text extends string]
+          ? ExecutionRow<GroupRow<Row, GroupKeys<Row, Lex<Text>>>, Rest, Values, Given>
+          : never
   : Row;
 
 type ResolvedRow<S extends State<unknown>, Values, Given> = S extends { history: [infer Row, ...infer Steps] }
@@ -810,10 +902,16 @@ export interface Pipeline<
   select<const Text extends string>(text: CheckedSelection<S['row'], Text>): Pipeline<Input, Select<S, Text>, Bound, BoundSource>;
   where<const Text extends string>(text: CheckedWhere<S, Text>): Pipeline<Input, Where<S, Text>, Bound, BoundSource>;
   orderBy<const Text extends string>(text: CheckedOrder<S['row'], Text>): Pipeline<Input, Order<S, Text>, Bound, BoundSource>;
+  groupBy<const Text extends string>(text: CheckedGroup<S['row'], Text>): GroupedPipeline<Input, Group<S, Text>, Bound, BoundSource>;
   on<const Source extends readonly Input[] | (() => readonly Input[])>(source: Source): BoundPipeline<Input, S, Source>;
   first(): Terminal<Input, S, Bound, 'first', BoundSource>;
   any(): Terminal<Input, S, Bound, 'any', BoundSource>;
   none(): Terminal<Input, S, Bound, 'none', BoundSource>;
+}
+
+/** A grouped state cannot execute; its select resolves groups into ordinary rows. */
+export interface GroupedPipeline<Input, S extends State<unknown>, Bound extends boolean, BoundSource> {
+  select<const Text extends string>(text: CheckedSelection<S['row'], Text>): Pipeline<Input, Select<S, Text>, Bound, BoundSource>;
 }
 
 /** Bound strings use the same operation and subject grammar as the registry that selected this source. */

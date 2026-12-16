@@ -1,6 +1,7 @@
 import { identifier, syntax, tokenize, type Token } from './tokenize.js';
 
 export type Value =
+  | { readonly kind: 'count'; readonly position: number }
   | { readonly kind: 'coalesce'; readonly values: readonly Value[]; readonly position: number }
   | { readonly kind: 'field'; readonly name: string; readonly position: number }
   | { readonly kind: 'literal'; readonly value: string | number | boolean | null | undefined; readonly position: number }
@@ -24,6 +25,7 @@ export type Stage =
   | Condition
   | { readonly kind: 'select'; readonly fields: readonly { readonly name: string; readonly value: Value }[] }
   | { readonly kind: 'order'; readonly keys: readonly SortKey[] }
+  | { readonly kind: 'group'; readonly keys: readonly string[] }
   | { readonly kind: 'conjunction'; readonly conditions: readonly Condition[] };
 export type Operation = 'all' | 'first' | 'any' | 'none';
 
@@ -35,7 +37,7 @@ export interface ParsedPipeline {
   readonly operation: Operation | undefined;
 }
 
-const stageKeywords = new Set(['select', 'where', 'order']);
+const stageKeywords = new Set(['select', 'where', 'order', 'group']);
 
 function value(token: Token | undefined, expression: string): Value {
   if (token && (token.text.startsWith("'") || (!token.quoted && /^(true|false|null|undefined|-?(0|[1-9]\d*)(\.\d+)?)$/.test(token.text)))) {
@@ -77,13 +79,25 @@ function checkField(name: string, fields: ReadonlySet<string> | undefined, expre
   }
 }
 
-function projectionValue(tokens: Token[], expression: string, fields: ReadonlySet<string> | undefined): Value {
+function projectionValue(tokens: Token[], expression: string, fields: ReadonlySet<string> | undefined, grouped = false): Value {
+  if (tokens[0]?.text === 'count' && !tokens[0].quoted && tokens[1]?.text === '(' && !tokens[1].quoted) {
+    if (!grouped) {
+      syntax(expression, 'count() is only available in the select that follows group by.', tokens[0].position);
+    }
+
+    if (tokens.length !== 3 || tokens[2]?.text !== ')' || tokens[2].quoted) {
+      syntax(expression, 'count() takes no arguments.', tokens[2]?.position ?? tokens[0].position);
+    }
+
+    return Object.freeze({ kind: 'count', position: tokens[0].position });
+  }
+
   if (tokens[0]?.text === 'coalesce' && !tokens[0].quoted && tokens[1]?.text === '(') {
     if (tokens.at(-1)?.text !== ')') {
       syntax(expression, 'Expected a closing parenthesis.', tokens.at(-1)?.position ?? expression.length);
     }
 
-    const values = splitExpressions(tokens.slice(2, -1), expression).map((entry) => projectionValue(entry, expression, fields));
+    const values = splitExpressions(tokens.slice(2, -1), expression).map((entry) => projectionValue(entry, expression, fields, grouped));
 
     if (values.length < 2) {
       syntax(expression, 'coalesce requires at least two arguments.', tokens[0].position);
@@ -146,6 +160,7 @@ function parseStage(
   expression: string,
   fields: ReadonlySet<string> | undefined,
   extras: ReadonlyMap<string, (row: object) => boolean>,
+  grouped = false,
 ): Stage {
   if (kind === 'where') {
     const negate = tokens[0]?.text === 'not' && !tokens[0]?.quoted;
@@ -185,7 +200,7 @@ function parseStage(
 
   for (const entry of splitExpressions(tokens, expression)) {
     const hasAlias = entry.at(-2)?.text === 'as' && !entry.at(-2)?.quoted;
-    const selected = projectionValue(hasAlias ? entry.slice(0, -2) : entry, expression, fields);
+    const selected = projectionValue(hasAlias ? entry.slice(0, -2) : entry, expression, fields, grouped);
     const name = hasAlias
       ? identifier(entry.at(-1), expression)
       : selected.kind === 'field'
@@ -245,6 +260,22 @@ function parseOrder(tokens: Token[], expression: string, fields: ReadonlySet<str
   return Object.freeze({ kind: 'order', keys: Object.freeze(keys) });
 }
 
+function parseGroup(tokens: Token[], expression: string, fields: ReadonlySet<string> | undefined): Stage {
+  const keys = splitExpressions(tokens, expression).map((entry) => {
+    const field = identifier(entry[0], expression);
+
+    if (entry.length !== 1) {
+      syntax(expression, 'Grouping keys are field names separated by commas.', entry[1]?.position ?? expression.length);
+    }
+
+    checkField(field, fields, expression, entry[0]?.position ?? 0);
+
+    return field;
+  });
+
+  return Object.freeze({ kind: 'group', keys: Object.freeze(keys) });
+}
+
 /** Compile only against stage vocabulary; never read a collection or execution values. */
 export function parsePipeline(
   expression: unknown,
@@ -297,13 +328,23 @@ export function parsePipeline(
     if (
       !keyword ||
       keyword.quoted ||
-      (keyword.text !== 'select' && keyword.text !== 'where' && keyword.text !== 'and' && keyword.text !== 'order')
+      (keyword.text !== 'select' &&
+        keyword.text !== 'where' &&
+        keyword.text !== 'and' &&
+        keyword.text !== 'order' &&
+        keyword.text !== 'group')
     ) {
-      syntax(expression, 'Expected a select, where, or order by stage.', keyword?.position ?? expression.length);
+      syntax(expression, 'Expected a select, where, order by, or group by stage.', keyword?.position ?? expression.length);
     }
 
-    if (keyword.text === 'order' && (tokens[index]?.quoted || tokens[index++]?.text !== 'by')) {
-      syntax(expression, 'Expected by after order.', tokens[index - 1]?.position ?? expression.length);
+    if ((keyword.text === 'order' || keyword.text === 'group') && (tokens[index]?.quoted || tokens[index++]?.text !== 'by')) {
+      syntax(expression, `Expected by after ${keyword.text}.`, tokens[index - 1]?.position ?? expression.length);
+    }
+
+    const grouping = stages.at(-1)?.kind === 'group';
+
+    if (grouping && keyword.text !== 'select') {
+      syntax(expression, 'group by must be resolved by the select that follows it.', keyword.position);
     }
 
     const start = index;
@@ -316,16 +357,18 @@ export function parsePipeline(
     let stage: Stage;
 
     if (keyword.text === 'select') {
-      stage = parseStage('select', body, expression, fields, extras);
+      stage = parseStage('select', body, expression, fields, extras, grouping);
     } else if (keyword.text === 'order') {
       stage = parseOrder(body, expression, fields);
+    } else if (keyword.text === 'group') {
+      stage = parseGroup(body, expression, fields);
     } else {
       const conditions: Condition[] = [];
 
       if (keyword.text === 'and') {
         const preceding = stages.at(-1) ?? (operation ? undefined : previous);
 
-        if (!preceding || preceding.kind === 'select' || preceding.kind === 'order') {
+        if (!preceding || preceding.kind === 'select' || preceding.kind === 'order' || preceding.kind === 'group') {
           syntax(expression, 'and must continue the immediately preceding where stage.', keyword.position);
         }
 
@@ -362,7 +405,13 @@ export function parsePipeline(
 
     if (stage.kind === 'select') {
       fields = new Set(stage.fields.map((field) => field.name));
+    } else if (stage.kind === 'group') {
+      fields = new Set(stage.keys);
     }
+  }
+
+  if (stages.at(-1)?.kind === 'group') {
+    syntax(expression, 'group by must be resolved by the select that follows it.', expression.length);
   }
 
   if (stages.length === 0 && operation === undefined) {

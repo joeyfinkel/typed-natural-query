@@ -223,6 +223,7 @@ class PipelineBinding {
       select: { value: (body: unknown) => this.appendClause('select', body) },
       where: { value: (body: unknown) => this.appendClause('where', body) },
       orderBy: { value: (body: unknown) => this.appendClause('order by', body) },
+      groupBy: { value: (keys: unknown) => this.groupBy(keys) },
       run: { value: (...args: unknown[]) => this.execute(args) },
       on: {
         value: (source: unknown) => {
@@ -258,6 +259,30 @@ class PipelineBinding {
     }
 
     return new PipelineBinding(this.plan.append(text), this.source, this.bound, this.observer).adapt();
+  }
+
+  /** A grouped state is not executable, so it exposes only the select that resolves it. */
+  private groupBy(keys: unknown) {
+    if (typeof keys !== 'string') {
+      syntax(keys, 'Expected a stage expression.');
+    }
+
+    return Object.freeze({
+      select: (body: unknown) => {
+        if (typeof body !== 'string') {
+          syntax(body, 'Expected a stage expression.');
+        }
+
+        const text = `group by ${keys} select ${body}`;
+        const parsed = parsePipeline(text, this.plan.prefix?.parsed.fields, this.plan.context.extras);
+
+        if (parsed.stages.length !== 2 || parsed.terminal) {
+          syntax(text, 'A fluent method accepts one stage body.');
+        }
+
+        return new PipelineBinding(this.plan.append(text), this.source, this.bound, this.observer).adapt();
+      },
+    });
   }
 
   private terminal(operation: Operation) {

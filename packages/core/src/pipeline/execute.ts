@@ -68,16 +68,86 @@ function requirements(stages: readonly Stage[]) {
   return result;
 }
 
+/** Groups use SameValueZero per key through nested maps: '1' and 1 differ, null and undefined differ, NaN matches NaN, and -0 matches 0. */
+interface Group {
+  readonly row: Record<string, unknown>;
+  count: number;
+}
+
+interface GroupLevel {
+  readonly children: Map<unknown, GroupLevel>;
+  group?: Group;
+}
+
+function groupRows(rows: readonly object[], keys: readonly string[], subject: string) {
+  const root: GroupLevel = { children: new Map() };
+  const groups: Group[] = [];
+
+  for (const row of rows) {
+    const values = keys.map((key) => {
+      let value: unknown;
+
+      try {
+        value = Reflect.get(row, key);
+      } catch (cause) {
+        throw new QueryEvaluationError({ subject, field: key }, { cause });
+      }
+
+      if (value !== null && value !== undefined && typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
+        throw new QueryEvaluationError(
+          { subject, field: key },
+          { cause: new TypeError('Grouping keys must be strings, numbers, booleans, null, or undefined.') },
+        );
+      }
+
+      return value;
+    });
+    let level = root;
+
+    for (const value of values) {
+      let next = level.children.get(value);
+
+      if (!next) {
+        next = { children: new Map() };
+        level.children.set(value, next);
+      }
+
+      level = next;
+    }
+
+    let group = level.group;
+
+    if (!group) {
+      const output: Record<string, unknown> = {};
+
+      keys.forEach((key, position) => {
+        Object.defineProperty(output, key, { value: values[position], enumerable: true, writable: true, configurable: true });
+      });
+      group = { row: output, count: 0 };
+      level.group = group;
+      groups.push(group);
+    }
+
+    group.count++;
+  }
+
+  return groups;
+}
+
 function projectionParameters(value: Value): string[] {
   return value.kind === 'parameter' ? [value.name] : value.kind === 'coalesce' ? value.values.flatMap(projectionParameters) : [];
 }
 
-function evaluate(value: Value, row: object, parameters: ReadonlyMap<string, unknown>): unknown {
+function evaluate(value: Value, row: object, parameters: ReadonlyMap<string, unknown>, counts?: ReadonlyMap<object, number>): unknown {
+  if (value.kind === 'count') {
+    return counts?.get(row) ?? 0;
+  }
+
   if (value.kind === 'coalesce') {
     let result: unknown;
 
     for (const argument of value.values) {
-      result = evaluate(argument, row, parameters);
+      result = evaluate(argument, row, parameters, counts);
 
       if (result !== null && result !== undefined) {
         return result;
@@ -338,9 +408,17 @@ export function executePipeline(
 ) {
   const values = parameters(stages, args);
   let rows: readonly object[] = read();
+  let counts: ReadonlyMap<object, number> | undefined;
 
   for (const stage of stages) {
     try {
+      if (stage.kind === 'group') {
+        const groups = groupRows(rows, stage.keys, subject);
+        rows = groups.map((group) => group.row);
+        counts = new Map(groups.map((group) => [group.row, group.count]));
+        continue;
+      }
+
       if (stage.kind === 'order') {
         rows = sortRows(rows, stage.keys, subject);
       } else if (stage.kind !== 'select') {
@@ -351,12 +429,13 @@ export function executePipeline(
           const output: Record<string, unknown> = {};
 
           for (const field of stage.fields) {
-            const value = evaluate(field.value, row, values.select);
+            const value = evaluate(field.value, row, values.select, counts);
             Object.defineProperty(output, field.name, { value, enumerable: true, writable: true, configurable: true });
           }
 
           return output;
         });
+        counts = undefined;
       }
     } catch (cause) {
       if (cause instanceof QueryEvaluationError) {

@@ -1,7 +1,7 @@
 ---
 
 title: Match and project field values
-description: Choose comparisons, quote identifiers and literals, sort rows, and fill nullish values with coalesce.
+description: Choose comparisons, quote identifiers and literals, sort and group rows, and fill nullish values with coalesce.
 order: 40
 ---
 
@@ -69,7 +69,7 @@ rows;
 
 `coalesce` takes at least two arguments and returns the first value that is neither null nor undefined. It reads arguments from left to right and stops after a non-nullish result, so an unused field getter is not evaluated. False, zero, and empty text are retained. If every argument is nullish, the final argument's value is returned.
 
-Arguments can be fields, scalar literals, required parameters, or nested `coalesce` calls. All referenced parameters must be supplied even when a fallback is not evaluated. The inferred result follows the possible fallback paths and supplied parameter types. Completion suggestions include incoming fields, nested calls, and the `as` boundary after a complete expression. Arbitrary functions and arithmetic are not supported.
+Arguments can be fields, scalar literals, required parameters, nested `coalesce` calls, or `count()` in the select that resolves a group. All referenced parameters must be supplied even when a fallback is not evaluated. The inferred result follows the possible fallback paths and supplied parameter types. Completion suggestions include incoming fields, nested calls, and the `as` boundary after a complete expression. Arbitrary functions and arithmetic are not supported.
 
 ## Sort rows
 
@@ -100,5 +100,38 @@ A key must be a field whose non-nullish values are all text, all numbers, or all
 Text compares by UTF-16 code unit, not by locale: ascending order puts `A` before `a`, but `z` before `É`. Numbers compare by value; `-0` ties with `0`, and `NaN` sorts after every other number in both directions. Ascending order puts false before true; descending order reverses it. Null and undefined tie with each other and sort last in both directions unless `nulls first` is specified. Rows with equal keys keep their incoming order.
 
 Sorting returns a new array and never mutates the source. It reads all of its incoming rows before later stages and terminals run, so `order by priority desc first` returns the highest priority row. `nulls` is reserved; quote a field with that name. An `and` cannot follow `order by`.
+
+## Group and count rows
+
+```ts twoslash
+import { createQuery } from 'typed-natural-query';
+
+interface Order {
+  id: number;
+  region: 'eu' | 'us';
+  archived: boolean;
+}
+
+const orders: Order[] = [
+  { id: 1, region: 'eu', archived: false },
+  { id: 2, region: 'eu', archived: false },
+  { id: 3, region: 'us', archived: false },
+];
+const query = createQuery({ collection: orders });
+const busy = query('where archived = false group by region select region, count() as total where total > $minimum order by total desc', {
+  where: { minimum: 1 },
+});
+busy;
+//^?
+const perRegion = query.groupBy('region').select('region, count() as total').run();
+```
+
+`group by` collects the incoming rows into one group per distinct combination of its comma-separated keys. The `select` that immediately follows resolves each group into a new row. That `select` can read the grouping keys but no other field; it also accepts aliases, scalar literals, parameters, `coalesce`, and `count()`, which returns the number of rows in the group. Selected directly, `count()` needs an alias; inside `coalesce`, only the outer expression does. Later stages, including another `group by`, work on those resolved rows; filter on a count with an ordinary `where`.
+
+Every `group by` must be followed by its `select` in the same string, or through `.groupBy(...).select(...)`. A pipeline cannot end, take a terminal, filter, or sort between the two. `count()` is unavailable anywhere else.
+
+Keys must be fields whose values are text, numbers, booleans, null, or undefined; TypeScript rejects arrays, objects, and projected values that depend on parameters, and execution throws a `QueryEvaluationError` for other values. Each key compares like a JavaScript `Map` key: `'1'` and `1` are different groups, null and undefined are different groups, `NaN` groups with `NaN`, and `-0` groups with `0`. Multiple keys are compared individually rather than joined into text.
+
+Groups appear in the order their first row was seen; add `order by` to sort them. An empty input produces no groups. Grouping reads all of its incoming rows before later stages and terminals run, and it does not mutate the source.
 
 Use [parameters](./parameters-and-predicates.md) for dynamic values and [reusable pipelines](./reusable-queries.md) for shared projections.

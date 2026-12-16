@@ -1115,3 +1115,89 @@ const query = createQuery({ collection: [{ id: 1, kind: 'web' as 'web' | 'backen
     service.dispose();
   }
 });
+
+it('infers grouped select output and rejects unresolved or ungrouped access', () => {
+  const text = `import { createQuery, defineQuery } from '../src/index.js';
+type Part = { id: number; kind: 'web' | 'backend'; region: string | null; archived: boolean; tags: string[]; created: Date };
+const parts: Part[] = [];
+const query = createQuery({ collection: parts });
+const totals: { kind: 'web' | 'backend'; total: number }[] = query('group by kind select kind, count() as total');
+const filtered: { kind: 'web' | 'backend'; total: number }[] = query('where archived = false group by kind select kind, count() as total where total > $minimum order by total desc', { where: { minimum: 1 } });
+const multi: { category: 'web' | 'backend'; region: string | null; total: number }[] = query('group by kind, region select kind as category, region, count() as total');
+const regrouped: { total: number; kinds: number }[] = query('group by kind select kind, count() as total group by total select total, count() as kinds');
+const first: { total: number } | undefined = query('group by kind select count() as total first');
+const narrowed: { kind: 'web'; total: number }[] = query("where kind = 'web' group by kind select kind, count() as total");
+const fluent: { kind: 'web' | 'backend'; total: number }[] = query.where('archived = false').groupBy('kind').select('kind, count() as total').run();
+const reusable: { archived: boolean; total: number }[] = defineQuery<Part>()().groupBy('archived').select('archived, count() as total').run(parts);
+const refined: { total: number }[] = query.build('where archived = false')('group by kind select count() as total').run();
+// @ts-expect-error Ungrouped fields are unavailable after group by.
+query('group by kind select id');
+// @ts-expect-error group by must be resolved by select.
+query('group by kind');
+// @ts-expect-error Terminals cannot follow an unresolved group.
+query('group by kind first');
+// @ts-expect-error Only select can follow group by.
+query('group by kind where kind = $kind');
+// @ts-expect-error count() is only available after group by.
+query('select count() as total');
+// @ts-expect-error count() requires an alias.
+query('group by kind select count()');
+// @ts-expect-error Arrays are not grouping keys.
+query('group by tags select count() as total');
+// @ts-expect-error Objects are not grouping keys.
+query('group by created select count() as total');
+// @ts-expect-error A grouped fluent state cannot execute.
+query.groupBy('kind').run();
+// @ts-expect-error A grouped fluent state cannot filter.
+query.groupBy('kind').where('kind = $kind');
+// @ts-expect-error The refinement must resolve its own group.
+query.build('where archived = false')('group by kind');
+// @ts-expect-error Parameter-valued projections are not grouping keys.
+query.select('$label as label').groupBy('label');
+`;
+  const service = createService(text);
+
+  try {
+    expect(service.getSemanticDiagnostics(fixturePath).map((diagnostic) => diagnostic.messageText)).toEqual([]);
+  } finally {
+    service.dispose();
+  }
+});
+
+it('completes group keys, the resolving select and count in strings and fluent calls', () => {
+  const prefix = `import { createQuery } from '../src/index.js';
+const query = createQuery({ collection: [{ id: 1, kind: 'web' as 'web' | 'backend', tags: ['a'] }] });\n`;
+  const calls = [
+    "query('where id > 0 ');",
+    "query('group by ');",
+    "query('group by kind ');",
+    "query('group by kind select ');",
+    "query('group by kind select count() ');",
+    "query.groupBy('');",
+    "query.groupBy('kind').select('');",
+  ];
+  const text = prefix + calls.join('\n');
+  const service = createService(text);
+
+  try {
+    const entries = calls.map((call) =>
+      service
+        .getCompletionsAtPosition(fixturePath, text.indexOf(call, prefix.length) + call.length - 3, {})
+        ?.entries.map((entry) => entry.name),
+    );
+
+    expect(entries[0]).toContain('where id > 0 group by');
+    expect(entries[1]).toEqual(expect.arrayContaining(['group by id', 'group by kind']));
+    expect(entries[1]).not.toContain('group by tags');
+    expect(entries[2]).toEqual(expect.arrayContaining(['group by kind select', 'group by kind,']));
+    expect(entries[2]).not.toContain('group by kind first');
+    expect(entries[2]).not.toContain('group by kind where');
+    expect(entries[3]).toEqual(expect.arrayContaining(['group by kind select kind', 'group by kind select count() as']));
+    expect(entries[3]).not.toContain('group by kind select id');
+    expect(entries[4]).toContain('group by kind select count() as');
+    expect(entries[5]).toEqual(expect.arrayContaining(['id', 'kind']));
+    expect(entries[6]).toEqual(expect.arrayContaining(['kind', 'count() as']));
+  } finally {
+    service.dispose();
+  }
+});

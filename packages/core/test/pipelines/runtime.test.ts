@@ -690,3 +690,130 @@ it('rejects invalid sort syntax and mixed runtime domains', () => {
 
   expect(() => Reflect.apply(objects, undefined, ['order by value'])).toThrow(QueryEvaluationError);
 });
+
+it('groups by primitive keys in first-seen order and resolves groups through select', () => {
+  interface Order {
+    id: number;
+    kind: 'web' | 'backend';
+    region: string | null;
+    archived: boolean;
+  }
+
+  const orders: Order[] = [
+    { id: 1, kind: 'web', region: 'eu', archived: false },
+    { id: 2, kind: 'backend', region: null, archived: false },
+    { id: 3, kind: 'web', region: 'us', archived: true },
+    { id: 4, kind: 'web', region: 'eu', archived: false },
+    { id: 5, kind: 'backend', region: null, archived: false },
+  ];
+  const snapshot = structuredClone(orders);
+  const query = createQuery({ collection: orders });
+
+  expect(query('group by kind select kind, count() as total')).toEqual([
+    { kind: 'web', total: 3 },
+    { kind: 'backend', total: 2 },
+  ]);
+  expect(query('where archived = false group by kind, region select region, kind as category, count() as total')).toEqual([
+    { region: 'eu', category: 'web', total: 2 },
+    { region: null, category: 'backend', total: 2 },
+  ]);
+  expect(
+    query('group by kind select kind, count() as total where total > $minimum order by total select kind', { where: { minimum: 2 } }),
+  ).toEqual([{ kind: 'web' }]);
+  expect(query('group by kind select kind, count() as total order by total, kind group by total select total, count() as kinds')).toEqual([
+    { total: 2, kinds: 1 },
+    { total: 3, kinds: 1 },
+  ]);
+  expect(query('group by kind select count() as total, coalesce(kind, $fallback) as label first', { select: { fallback: '?' } })).toEqual({
+    total: 3,
+    label: 'web',
+  });
+  expect(query('group by kind select kind none')).toBe(false);
+  expect(query.where('archived = false').groupBy('kind').select('kind, count() as total').orderBy('total desc').run()).toEqual([
+    { kind: 'web', total: 2 },
+    { kind: 'backend', total: 2 },
+  ]);
+  expect(query.build('where archived = false')('group by kind select count() as total').run()).toEqual([{ total: 2 }, { total: 2 }]);
+  expect(defineQuery<Order>()().groupBy('archived').select('archived, count() as total').run(orders)).toEqual([
+    { archived: false, total: 4 },
+    { archived: true, total: 1 },
+  ]);
+  expect(orders).toEqual(snapshot);
+  expect(createQuery({ collection: [] as Order[] })('group by kind select kind, count() as total')).toEqual([]);
+});
+
+it('distinguishes grouping keys by type and uses SameValueZero for numbers', () => {
+  const query = createQuery({
+    collection: [
+      { value: 1 as unknown as string | number | null | undefined },
+      { value: '1' },
+      { value: null },
+      { value: undefined },
+      { value: Number.NaN },
+      { value: Number.NaN },
+      { value: -0 },
+      { value: 0 },
+      { value: null },
+    ],
+  });
+  const groups = query('group by value select value, count() as total');
+
+  expect(groups.map((group) => group.total)).toEqual([1, 1, 2, 1, 2, 2]);
+  expect(Object.is(groups[5]?.value, -0)).toBe(true);
+  const multi = createQuery({
+    collection: [
+      { a: 'x|y', b: 'z' },
+      { a: 'x', b: 'y|z' },
+      { a: 'x|y', b: 'z' },
+    ],
+  });
+
+  expect(multi('group by a, b select a, b, count() as total')).toEqual([
+    { a: 'x|y', b: 'z', total: 2 },
+    { a: 'x', b: 'y|z', total: 1 },
+  ]);
+  const objects = createQuery({ collection: [{ value: {} }] as { value: unknown }[] });
+
+  expect(() => Reflect.apply(objects, undefined, ['group by value select count() as total'])).toThrow(QueryEvaluationError);
+});
+
+it('evaluates the whole input before grouped terminals and rejects unresolved groups', () => {
+  const reads: number[] = [];
+  const query = createQuery({
+    collection: () =>
+      items.map((item) => ({
+        get kind() {
+          reads.push(item.id);
+
+          return item.kind;
+        },
+      })),
+  });
+
+  expect(query('group by kind select kind first')).toEqual({ kind: 'web' });
+  expect(reads).toEqual([1, 2, 3]);
+  const plain = createQuery({ collection: items });
+
+  for (const invalid of [
+    'group by kind',
+    'group kind select kind',
+    'group by kind first',
+    'group by kind where kind = $kind',
+    'group by kind order by kind',
+    'group by kind and kind = $kind',
+    'group by kind select id',
+    'group by kind select count() as total, count( id ) as other',
+    'group by kind select count()',
+    'select count() as total',
+    'where count() = 1',
+    'group by kind as category select category',
+    'select id group by kind select kind',
+    'group by kind select kind and id = 1',
+  ]) {
+    expect(() => Reflect.apply(plain, undefined, [invalid]), invalid).toThrow(QuerySyntaxError);
+  }
+
+  expect(() => Reflect.apply(plain.groupBy('kind').select, undefined, ['kind first'])).toThrow(QuerySyntaxError);
+  expect(Object.keys(plain.groupBy('kind'))).toEqual(['select']);
+  expect(() => Reflect.apply(plain.build('where id > 0'), undefined, ['group by kind'])).toThrow(QuerySyntaxError);
+});
