@@ -10,6 +10,8 @@ import type { Show } from '../types/utils.js';
 
 import type { NormalizeNumber } from '../types/number-text.js';
 
+import type { PostgresSource, PostgresStatement } from '../postgres/types.js';
+
 /** State and parameter inference for the experimental pipeline grammar. */
 declare const parameter: unique symbol;
 
@@ -320,16 +322,37 @@ type UnprojectableMember<Row, Text extends string> = Row extends unknown
     : never
   : never;
 
+type EndsWithCall<Text extends string> = Text extends
+  | 'coalesce'
+  | 'count'
+  | 'sum'
+  | 'avg'
+  | 'min'
+  | 'max'
+  | `${string}${' ' | '('}coalesce`
+  | `${string}${' ' | '('}count`
+  | `${string}${' ' | '('}sum`
+  | `${string}${' ' | '('}avg`
+  | `${string}${' ' | '('}min`
+  | `${string}${' ' | '('}max`
+  ? true
+  : false;
 type Join<Tokens extends string[], Text extends string = ''> = Tokens extends [infer Head extends string, ...infer Rest extends string[]]
   ? Join<
       Rest,
-      Head extends ',' | ')' | '('
-        ? `${Text}${Head}`
-        : Text extends ''
-          ? Head
-          : Text extends `${string}(`
+      Head extends '('
+        ? Text extends '' | `${string}(`
+          ? `${Text}${Head}`
+          : EndsWithCall<Text> extends true
             ? `${Text}${Head}`
             : `${Text} ${Head}`
+        : Head extends ',' | ')'
+          ? `${Text}${Head}`
+          : Text extends ''
+            ? Head
+            : Text extends `${string}(`
+              ? `${Text}${Head}`
+              : `${Text} ${Head}`
     >
   : Text;
 
@@ -557,7 +580,23 @@ type ShapeState<S extends State<unknown>, Row, Select extends object, Where exte
   S['operation'],
   S['extras']
 >;
-type ReplaceWhereHistory<S extends { row: unknown }, Text extends string> = {
+type IsOptionalProperty<Value, Key extends PropertyKey> = Key extends keyof Value ? ({} extends Pick<Value, Key> ? true : false) : true;
+type PropertyValue<Value, Key extends PropertyKey> = Key extends keyof Value ? Value[Key] : never;
+/** Overlapping or-branch constraints accept either value; a parameter named on only one branch stays required. */
+type OrProperties<Left, Right> = {
+  [Key in keyof Left | keyof Right as IsOptionalProperty<Left, Key> extends true
+    ? IsOptionalProperty<Right, Key> extends true
+      ? Key
+      : never
+    : never]?: PropertyValue<Left, Key> | PropertyValue<Right, Key>;
+} & {
+  [Key in keyof Left | keyof Right as IsOptionalProperty<Left, Key> extends true
+    ? IsOptionalProperty<Right, Key> extends true
+      ? never
+      : Key
+    : Key]: PropertyValue<Left, Key> | PropertyValue<Right, Key>;
+};
+type ReplaceWhereHistory<S extends State<unknown>, Text extends string> = {
   history: S extends { history: [...infer Init, ['where', string]] }
     ? [...Init, ['where', Text]]
     : S extends { history: infer Steps extends unknown[] }
@@ -648,7 +687,12 @@ type ParseDisjunction<Row, Select extends object, Where extends object, Extras e
   ParseConjunction<Row, Select, Where, Extras, Tokens, Given> extends infer First
     ? [First] extends [never]
       ? never
-      : First extends { row: infer BranchRow; select: infer BranchSelect; where: infer BranchWhere; rest: infer Rest extends string[] }
+      : First extends {
+            row: infer BranchRow;
+            select: infer BranchSelect extends object;
+            where: infer BranchWhere extends object;
+            rest: infer Rest extends string[];
+          }
         ? Rest extends ['or', ...infer Tail extends string[]]
           ? ParseDisjunction<Row, Select, Where, Extras, Tail, Given> extends infer Next
             ? [Next] extends [never]
@@ -656,15 +700,15 @@ type ParseDisjunction<Row, Select extends object, Where extends object, Extras e
               : Next extends {
                     row: infer OtherRow;
                     last: infer Last;
-                    select: infer OtherSelect;
-                    where: infer OtherWhere;
+                    select: infer OtherSelect extends object;
+                    where: infer OtherWhere extends object;
                     rest: infer After extends string[];
                   }
                 ? {
                     row: BranchRow | OtherRow;
                     last: Last;
-                    select: BranchSelect & OtherSelect;
-                    where: BranchWhere & OtherWhere;
+                    select: OrProperties<BranchSelect, OtherSelect>;
+                    where: OrProperties<BranchWhere, OtherWhere>;
                     rest: After;
                   }
                 : never
@@ -1236,6 +1280,10 @@ interface Execute<Input, S extends State<unknown>, Bound extends boolean, Operat
 }
 interface Runner<Input, S extends State<unknown>, Bound extends boolean, Operation = 'all', BoundSource = readonly Input[]> {
   run: Execute<Input, S, Bound, Operation, BoundSource>;
+  toPostgres<const Values extends S['select'], const Given extends Options<S, Values>>(
+    source: PostgresSource<Input>,
+    ...options: Arguments<S, true, readonly Input[], Values, Given>
+  ): PostgresStatement<Result<Operation, S, readonly Input[], Values, Given>>;
 }
 type Terminal<Input, S extends State<unknown>, Bound extends boolean, Operation, BoundSource> = Execute<
   Input,

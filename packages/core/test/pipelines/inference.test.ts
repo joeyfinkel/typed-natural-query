@@ -1362,6 +1362,37 @@ const defined: ({ kind: 'web' } | { kind: 'backend' })[] = definition.on(parts).
   }
 });
 
+it('suggests stages after a parenthesized or and accepts either projected literal', () => {
+  const text = `import { createQuery } from '../src/index.js';
+const query = createQuery({ collection: [] as { id: number }[] });
+const chosen: { tag: 'b' }[] = query.select('$tag as tag').where("tag = 'a' or tag = 'b'").run({ select: { tag: 'b' } });
+const other: { tag: 'a' }[] = query.select('$tag as tag').where("tag = 'a' or tag = 'b'").run({ select: { tag: 'a' } });
+// @ts-expect-error The projected value must equal one of the or literals.
+query.select('$tag as tag').where("tag = 'a' or tag = 'b'").run({ select: { tag: 'c' } });
+// @ts-expect-error and requires the parameter to satisfy both literals.
+query.select('$tag as tag').where("tag = 'a' and tag = 'b'").run({ select: { tag: 'a' } });
+`;
+  const checked = createService(text);
+  const prefix = `import { createQuery } from '../src/index.js'; const query = createQuery({ collection: [] as { id: number }[] });\n`;
+  const calls = ['query("where (id = 1 or id = 2) select " );', "query.where('(id = 1 or id = 2) and ' );"];
+  const completions = prefix + calls.join('\n');
+  const service = createService(completions);
+
+  try {
+    expect(checked.getSemanticDiagnostics(fixturePath).map((diagnostic) => diagnostic.messageText)).toEqual([]);
+    const selectAt = completions.indexOf(calls[0]!, prefix.length) + calls[0]!.lastIndexOf('"');
+    const andAt = completions.indexOf(calls[1]!, prefix.length) + calls[1]!.lastIndexOf("'");
+    const selectEntries = service.getCompletionsAtPosition(fixturePath, selectAt, {})?.entries.map((entry) => entry.name);
+    const andEntries = service.getCompletionsAtPosition(fixturePath, andAt, {})?.entries.map((entry) => entry.name);
+
+    expect(selectEntries).toContain('where (id = 1 or id = 2) select id');
+    expect(andEntries).toContain('(id = 1 or id = 2) and id = 1');
+  } finally {
+    checked.dispose();
+    service.dispose();
+  }
+});
+
 it('suggests or continuations against the incoming row, not the previous branch', () => {
   const prefix = `import { createQuery } from '../src/index.js'; const query = createQuery({ collection: [] as { id: number; kind: 'web' | 'backend' }[] });\n`;
   const calls = ['query("where kind = \'web\' or " );', 'query.where("kind = \'web\' or " );', 'query.where("kind = \'web\'")("or " );'];
