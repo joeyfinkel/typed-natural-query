@@ -590,11 +590,9 @@ type OrValue<Left, Right> = [Left] extends [never]
         ? never
         : [Right] extends [readonly unknown[]]
           ? never
-          : [Left] extends [number]
-            ? [Right] extends [number]
-              ? Left | Right
-              : Extract<Left | Right, number>
-            : [Right] extends [number]
+          : [number] extends [Left]
+            ? Extract<Left | Right, number>
+            : [number] extends [Right]
               ? Extract<Left | Right, number>
               : Left | Right;
 type OrProperties<Left, Right> = {

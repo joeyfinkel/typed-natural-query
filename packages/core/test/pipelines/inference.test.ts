@@ -1373,6 +1373,8 @@ query.select('$tag as tag').where("tag = 'a' or tag = 'b'").run({ select: { tag:
 query.select('$tag as tag').where("tag = 'a' and tag = 'b'").run({ select: { tag: 'a' } });
 const ids: { id: 1 | 2 }[] = query('where id = 1 or id = 2');
 const numericTag: { tag: number }[] = query.select('$tag as tag').where("tag = 'a' or tag > 1").run({ select: { tag: 2 } });
+const textOrNumber: { tag: 'a' | 1 }[] = query.select('$tag as tag').where("tag = 1 or tag = 'a'").run({ select: { tag: 'a' } });
+const numberOrText: { tag: 'a' | 1 }[] = query.select('$tag as tag').where("tag = 1 or tag = 'a'").run({ select: { tag: 1 } });
 // @ts-expect-error A numeric comparison rejects text even on another branch.
 query.select('$tag as tag').where("tag = 'a' or tag > 1").run({ select: { tag: 'a' } });
 // @ts-expect-error One parameter cannot be both a scalar and a membership list.
