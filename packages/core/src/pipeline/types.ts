@@ -193,6 +193,7 @@ type CheckedCondition<S extends State<unknown>, Text extends string> =
     : Exclude<
         | S['extras']
         | `not ${S['extras']}`
+        | '('
         | EqualityHints<S['row']>
         | `${Spelling<MembershipField<S['row']>>} in $`
         | `${Spelling<NumericField<S['row']>>} > $`,
@@ -548,32 +549,226 @@ type WhereOne<S extends State<unknown>, Text extends string> = State<
   S['extras']
 > &
   History<S, ['where', Text]> & { filtering: true };
-type WhereConditions<S extends State<unknown>, Tokens extends string[], Current extends string[] = []> = Tokens extends [
+type ShapeState<S extends State<unknown>, Row, Select, Where> = State<Row, Select, Where, S['projected'], S['operation'], S['extras']>;
+type ReplaceWhereHistory<S, Text extends string> = {
+  history: S extends { history: [...infer Init, ['where', string]] }
+    ? [...Init, ['where', Text]]
+    : S extends { history: infer Steps extends unknown[] }
+      ? [...Steps, ['where', Text]]
+      : [S['row'], ['where', Text]];
+} & Pick<S, Extract<keyof S, 'prefixed'>>;
+type TakeGroup<Tokens extends string[], Depth extends unknown[] = [], Current extends string[] = []> = Tokens extends [
   infer Head extends string,
   ...infer Rest extends string[],
 ]
-  ? Head extends 'and'
-    ? ValidConditionText<S, Join<Current>> extends true
-      ? WhereConditions<WhereOne<S, Join<Current>>, Rest>
-      : never
-    : WhereConditions<S, Rest, [...Current, Head]>
-  : ValidConditionText<S, Join<Current>> extends true
-    ? WhereOne<S, Join<Current>>
+  ? Head extends '('
+    ? TakeGroup<Rest, [...Depth, 0], [...Current, Head]>
+    : Head extends ')'
+      ? Depth extends []
+        ? { inner: Current; rest: Rest }
+        : Depth extends [unknown, ...infer Tail extends unknown[]]
+          ? TakeGroup<Rest, Tail, [...Current, Head]>
+          : never
+      : TakeGroup<Rest, Depth, [...Current, Head]>
+  : never;
+/** and binds tighter than or. Each or branch starts from the same incoming row; parentheses seal a nested filter. */
+type ApplyAtom<Row, Select, Where, Extras extends string, Tokens extends string[], Given = never> = Tokens extends []
+  ? never
+  : ValidConditionText<State<Row, Select, Where, false, 'all', Extras>, Join<Tokens>> extends true
+    ? {
+        row: [Given] extends [never] ? NarrowWhere<Row, Join<Tokens>> : ParameterEquality<Row, Join<Tokens>, Given>;
+        select: Select & Constraints<Row, Join<Tokens>>;
+        where: Where & Filter<Row, Join<Tokens>>;
+      }
     : never;
-type Where<S extends State<unknown>, Text extends string> = WhereConditions<S, Lex<Text>>;
+type ParseConjunction<
+  Row,
+  Select,
+  Where,
+  Extras extends string,
+  Tokens extends string[],
+  Given = never,
+  Current extends string[] = [],
+> = Tokens extends [infer Head extends string, ...infer Rest extends string[]]
+  ? Head extends 'and'
+    ? ApplyAtom<Row, Select, Where, Extras, Current, Given> extends infer Applied
+      ? [Applied] extends [never]
+        ? never
+        : Applied extends { row: infer NextRow; select: infer NextSelect; where: infer NextWhere }
+          ? ParseConjunction<NextRow, NextSelect, NextWhere, Extras, Rest, Given>
+          : never
+      : never
+    : Head extends 'or' | ')'
+      ? ApplyAtom<Row, Select, Where, Extras, Current, Given> extends infer Applied
+        ? [Applied] extends [never]
+          ? never
+          : Applied extends { row: infer NextRow; select: infer NextSelect; where: infer NextWhere }
+            ? { row: NextRow; select: NextSelect; where: NextWhere; rest: Tokens }
+            : never
+        : never
+      : Head extends '('
+        ? Current extends []
+          ? TakeGroup<Rest> extends infer Group
+            ? Group extends { inner: infer Inner extends string[]; rest: infer After extends string[] }
+              ? ApplyText<Row, Select, Where, Extras, Join<Inner>, Given> extends infer Applied
+                ? [Applied] extends [never]
+                  ? never
+                  : Applied extends { row: infer NextRow; select: infer NextSelect; where: infer NextWhere }
+                    ? After extends ['and', ...infer Tail extends string[]]
+                      ? ParseConjunction<NextRow, NextSelect, NextWhere, Extras, Tail, Given>
+                      : { row: NextRow; select: NextSelect; where: NextWhere; rest: After }
+                    : never
+                : never
+              : never
+            : never
+          : never
+        : ParseConjunction<Row, Select, Where, Extras, Rest, Given, [...Current, Head]>
+  : ApplyAtom<Row, Select, Where, Extras, Current, Given> extends infer Applied
+    ? [Applied] extends [never]
+      ? never
+      : Applied extends { row: infer NextRow; select: infer NextSelect; where: infer NextWhere }
+        ? { row: NextRow; select: NextSelect; where: NextWhere; rest: [] }
+        : never
+    : never;
+type ParseDisjunction<Row, Select, Where, Extras extends string, Tokens extends string[], Given = never> =
+  ParseConjunction<Row, Select, Where, Extras, Tokens, Given> extends infer First
+    ? [First] extends [never]
+      ? never
+      : First extends { row: infer BranchRow; select: infer BranchSelect; where: infer BranchWhere; rest: infer Rest extends string[] }
+        ? Rest extends ['or', ...infer Tail extends string[]]
+          ? ParseDisjunction<Row, Select, Where, Extras, Tail, Given> extends infer Next
+            ? [Next] extends [never]
+              ? never
+              : Next extends {
+                    row: infer OtherRow;
+                    last: infer Last;
+                    select: infer OtherSelect;
+                    where: infer OtherWhere;
+                    rest: infer After extends string[];
+                  }
+                ? {
+                    row: BranchRow | OtherRow;
+                    last: Last;
+                    select: BranchSelect & OtherSelect;
+                    where: BranchWhere & OtherWhere;
+                    rest: After;
+                  }
+                : never
+            : never
+          : { row: BranchRow; last: BranchRow; select: BranchSelect; where: BranchWhere; rest: Rest }
+        : never
+    : never;
+type ApplyText<Row, Select, Where, Extras extends string, Text extends string, Given = never> = [Lex<Text>] extends [never]
+  ? never
+  : ParseDisjunction<Row, Select, Where, Extras, Lex<Text>, Given> extends infer Parsed
+    ? [Parsed] extends [never]
+      ? never
+      : Parsed extends { row: infer NextRow; last: infer Last; select: infer NextSelect; where: infer NextWhere; rest: [] }
+        ? { row: NextRow; last: Last; select: NextSelect; where: NextWhere }
+        : never
+    : never;
+type FilterFields<Text extends string, Row, Select, Where, Last> = {
+  filtering: true;
+  filterText: Text;
+  filterRow: Row;
+  filterSelect: Select;
+  filterWhere: Where;
+  lastRow: Last;
+};
+type FreshWhere<S extends State<unknown>, Text extends string> =
+  ApplyText<S['row'], S['select'], S['where'], S['extras'], Text> extends infer Applied
+    ? [Applied] extends [never]
+      ? never
+      : Applied extends { row: infer Row; last: infer Last; select: infer Select; where: infer WhereParams }
+        ? State<Row, Select, WhereParams, S['projected'], S['operation'], S['extras']> &
+            FilterFields<Text, S['row'], S['select'], S['where'], Last> &
+            History<S, ['where', Text]>
+        : never
+    : never;
+type ContinuedWhere<S extends State<unknown>, Keyword extends string, Body extends string> = S extends {
+  filtering: true;
+  filterText: infer Prefix extends string;
+  filterRow: infer Row;
+  filterSelect: infer Select;
+  filterWhere: infer WhereParams;
+}
+  ? ApplyText<Row, Select, WhereParams, S['extras'], `${Prefix} ${Keyword} ${Body}`> extends infer Applied
+    ? [Applied] extends [never]
+      ? never
+      : Applied extends { row: infer NextRow; last: infer Last; select: infer NextSelect; where: infer NextWhere }
+        ? State<NextRow, NextSelect, NextWhere, S['projected'], S['operation'], S['extras']> &
+            FilterFields<`${Prefix} ${Keyword} ${Body}`, Row, Select, WhereParams, Last> &
+            ReplaceWhereHistory<S, `${Prefix} ${Keyword} ${Body}`>
+        : never
+    : never
+  : never;
+type Where<S extends State<unknown>, Text extends string> = FreshWhere<S, Text>;
 type ValidWhere<S extends State<unknown>, Text extends string> = [Where<S, Text>] extends [never] ? false : true;
+type ClosedGroup<
+  Source extends State<unknown>,
+  Branch extends State<unknown>,
+  Inner extends string[],
+  Rest extends string[],
+  Prefix extends string,
+> =
+  ApplyText<Branch['row'], Branch['select'], Branch['where'], Branch['extras'], Join<Inner>> extends infer Applied
+    ? [Applied] extends [never]
+      ? `${Prefix}(${ConditionHints<Branch, Inner>}`
+      : Applied extends { row: infer Row; select: infer Select; where: infer WhereParams }
+        ? Rest extends ['and', ...infer Tail extends string[]]
+          ? ConditionHints<Source, Tail, [], `${Prefix}(${Join<Inner>}) and `, ShapeState<Branch, Row, Select, WhereParams>>
+          : Rest extends ['or', ...infer Tail extends string[]]
+            ? ConditionHints<Source, Tail, [], `${Prefix}(${Join<Inner>}) or `, Source>
+            : Rest extends []
+              ? `${Prefix}(${Join<Inner>})`
+              : never
+        : never
+    : never;
+type GroupHint<
+  Source extends State<unknown>,
+  Branch extends State<unknown>,
+  Tokens extends string[],
+  Prefix extends string,
+  Depth extends unknown[] = [],
+  Inner extends string[] = [],
+> = Tokens extends [infer Head extends string, ...infer Rest extends string[]]
+  ? Head extends '('
+    ? GroupHint<Source, Branch, Rest, Prefix, [...Depth, 0], [...Inner, Head]>
+    : Head extends ')'
+      ? Depth extends []
+        ? ClosedGroup<Source, Branch, Inner, Rest, Prefix>
+        : Depth extends [unknown, ...infer Tail extends unknown[]]
+          ? GroupHint<Source, Branch, Rest, Prefix, Tail, [...Inner, Head]>
+          : never
+      : GroupHint<Source, Branch, Rest, Prefix, Depth, [...Inner, Head]>
+  :
+      | `${Prefix}(${ConditionHints<Branch, Inner>}`
+      | ([ApplyText<Branch['row'], Branch['select'], Branch['where'], Branch['extras'], Join<Inner>>] extends [never]
+          ? never
+          : `${Prefix}(${Join<Inner>})`);
 type ConditionHints<
-  S extends State<unknown>,
+  Source extends State<unknown>,
   Tokens extends string[],
   Current extends string[] = [],
   Prefix extends string = '',
+  Branch extends State<unknown> = Source,
 > = Tokens extends [infer Head extends string, ...infer Rest extends string[]]
   ? Head extends 'and'
-    ? ValidConditionText<S, Join<Current>> extends true
-      ? ConditionHints<WhereOne<S, Join<Current>>, Rest, [], `${Prefix}${Join<Current>} and `>
+    ? ValidConditionText<Branch, Join<Current>> extends true
+      ? ConditionHints<Source, Rest, [], `${Prefix}${Join<Current>} and `, WhereOne<Branch, Join<Current>>>
       : never
-    : ConditionHints<S, Rest, [...Current, Head], Prefix>
-  : `${Prefix}${CheckedCondition<S, Join<Current>>}`;
+    : Head extends 'or'
+      ? ValidConditionText<Branch, Join<Current>> extends true
+        ? ConditionHints<Source, Rest, [], `${Prefix}${Join<Current>} or `, Source>
+        : never
+      : Head extends '('
+        ? Current extends []
+          ? GroupHint<Source, Branch, Rest, Prefix>
+          : never
+        : Head extends ')'
+          ? never
+          : ConditionHints<Source, Rest, [...Current, Head], Prefix, Branch>
+  : `${Prefix}${CheckedCondition<Branch, Join<Current>>}`;
 type CheckedWhere<S extends State<unknown>, Text extends string> =
   ValidWhere<S, Text> extends true ? Text : Exclude<ConditionHints<S, HintTokens<Text>>, Text>;
 
@@ -714,39 +909,53 @@ type UngroupedStage<S extends State<unknown>, Text extends string> = Text extend
     ? never
     : Select<S, Body>
   : Text extends `where ${infer Body}`
-    ? ValidWhere<S, Body> extends true
-      ? Where<S, Body>
-      : never
+    ? Where<S, Body>
     : Text extends `and ${infer Body}`
-      ? S extends { filtering: true }
-        ? Where<S, Body>
-        : never
-      : Text extends `order by ${infer Body}`
-        ? ValidOrder<S['row'], Body> extends true
-          ? Order<S, Body>
-          : never
-        : Text extends `group by ${infer Body}`
-          ? Single<Body> extends true
-            ? [Lex<Body>] extends [never]
-              ? never
-              : [GroupKeys<S['row'], Lex<Body>>] extends [never]
-                ? never
-                : Group<S, Body>
+      ? ContinuedWhere<S, 'and', Body>
+      : Text extends `or ${infer Body}`
+        ? ContinuedWhere<S, 'or', Body>
+        : Text extends `order by ${infer Body}`
+          ? ValidOrder<S['row'], Body> extends true
+            ? Order<S, Body>
             : never
-          : never;
-type Scan<S extends State<unknown>, Tokens extends string[], Current extends string = ''> = Tokens extends [
+          : Text extends `group by ${infer Body}`
+            ? Single<Body> extends true
+              ? [Lex<Body>] extends [never]
+                ? never
+                : [GroupKeys<S['row'], Lex<Body>>] extends [never]
+                  ? never
+                  : Group<S, Body>
+              : never
+            : never;
+type Scan<S extends State<unknown>, Tokens extends string[], Current extends string = '', Depth extends unknown[] = []> = Tokens extends [
   infer Word extends string,
   ...infer Rest extends string[],
 ]
-  ? Word extends 'select' | 'where' | 'and' | 'order' | 'group'
-    ? Current extends ''
-      ? Scan<S, Rest, Word>
-      : Scan<Stage<S, Current>, Rest, Word>
-    : Scan<S, Rest, `${Current} ${Word}`>
-  : Stage<S, Current> extends infer Last extends State<unknown>
-    ? Last extends { grouped: true }
-      ? never
-      : Last
+  ? Word extends '('
+    ? Scan<S, Rest, Current extends '' ? Word : `${Current} ${Word}`, [...Depth, 0]>
+    : Word extends ')'
+      ? Depth extends [unknown, ...infer Tail extends unknown[]]
+        ? Scan<S, Rest, `${Current} ${Word}`, Tail>
+        : never
+      : Word extends 'and' | 'or'
+        ? Depth extends []
+          ? Current extends ''
+            ? Scan<S, Rest, Word>
+            : Scan<Stage<S, Current>, Rest, Word>
+          : Scan<S, Rest, `${Current} ${Word}`, Depth>
+        : Word extends 'select' | 'where' | 'order' | 'group'
+          ? Depth extends []
+            ? Current extends ''
+              ? Scan<S, Rest, Word>
+              : Scan<Stage<S, Current>, Rest, Word>
+            : never
+          : Scan<S, Rest, Current extends '' ? Word : `${Current} ${Word}`, Depth>
+  : Depth extends []
+    ? Stage<S, Current> extends infer Last extends State<unknown>
+      ? Last extends { grouped: true }
+        ? never
+        : Last
+      : never
     : never;
 type WithOperation<S extends State<unknown>, ResultOperation extends Operation> = State<
   S['row'],
@@ -794,16 +1003,26 @@ type StageHints<S extends State<unknown>, Tokens extends string[]> = Tokens exte
   : Tokens extends ['where', ...infer Body extends string[]]
     ? `where ${CheckedWhere<S, Join<Body>>}`
     : Tokens extends ['and', ...infer Body extends string[]]
-      ? S extends { filtering: true }
-        ? `and ${CheckedWhere<S, Join<Body>>}`
+      ? S extends {
+          filtering: true;
+          lastRow: infer Last;
+          filterRow: infer SourceRow;
+          filterSelect: infer SourceSelect;
+          filterWhere: infer SourceWhere;
+        }
+        ? `and ${ConditionHints<ShapeState<S, SourceRow, SourceSelect, SourceWhere>, HintTokens<Join<Body>>, [], '', ShapeState<S, Last, S['select'], S['where']>>}`
         : never
-      : Tokens extends ['order', 'by', ...infer Body extends string[]]
-        ? `order by ${OrderHints<S['row'], Body>}`
-        : Tokens extends ['group', 'by', ...infer Body extends string[]]
-          ? `group by ${GroupHints<S['row'], Body>}`
-          : S extends { grouped: true }
-            ? 'select'
-            : 'select' | 'where' | 'order by' | 'group by' | (S extends { filtering: true } ? 'and' : never);
+      : Tokens extends ['or', ...infer Body extends string[]]
+        ? S extends { filtering: true; filterRow: infer SourceRow; filterSelect: infer SourceSelect; filterWhere: infer SourceWhere }
+          ? `or ${CheckedWhere<ShapeState<S, SourceRow, SourceSelect, SourceWhere>, Join<Body>>}`
+          : never
+        : Tokens extends ['order', 'by', ...infer Body extends string[]]
+          ? `order by ${OrderHints<S['row'], Body>}`
+          : Tokens extends ['group', 'by', ...infer Body extends string[]]
+            ? `group by ${GroupHints<S['row'], Body>}`
+            : S extends { grouped: true }
+              ? 'select'
+              : 'select' | 'where' | 'order by' | 'group by' | (S extends { filtering: true } ? 'and' | 'or' : never);
 
 type TerminalHints<S extends State<unknown>, Tokens extends string[]> = S extends { prefixed: true }
   ? never
@@ -821,14 +1040,31 @@ type PipelineHints<
   Tokens extends string[],
   Current extends string[] = [],
   Prefix extends string = '',
+  Depth extends unknown[] = [],
 > = Tokens extends [infer Head extends string, ...infer Rest extends string[]]
-  ? Head extends 'select' | 'where' | 'and' | 'order' | 'group'
-    ? Current extends []
-      ? PipelineHints<S, Rest, [Head], Prefix>
-      : [Stage<S, Join<Current>>] extends [never]
-        ? never
-        : PipelineHints<Stage<S, Join<Current>>, Rest, [Head], `${Prefix}${Join<Current>} `>
-    : PipelineHints<S, Rest, [...Current, Head], Prefix>
+  ? Head extends '('
+    ? PipelineHints<S, Rest, [...Current, Head], Prefix, [...Depth, 0]>
+    : Head extends ')'
+      ? Depth extends [unknown, ...infer Tail extends unknown[]]
+        ? PipelineHints<S, Rest, [...Current, Head], Prefix, Tail>
+        : never
+      : Head extends 'and' | 'or'
+        ? Depth extends []
+          ? Current extends []
+            ? PipelineHints<S, Rest, [Head], Prefix>
+            : [Stage<S, Join<Current>>] extends [never]
+              ? never
+              : PipelineHints<Stage<S, Join<Current>>, Rest, [Head], `${Prefix}${Join<Current>} `>
+          : PipelineHints<S, Rest, [...Current, Head], Prefix, Depth>
+        : Head extends 'select' | 'where' | 'order' | 'group'
+          ? Depth extends []
+            ? Current extends []
+              ? PipelineHints<S, Rest, [Head], Prefix>
+              : [Stage<S, Join<Current>>] extends [never]
+                ? never
+                : PipelineHints<Stage<S, Join<Current>>, Rest, [Head], `${Prefix}${Join<Current>} `>
+            : never
+          : PipelineHints<S, Rest, [...Current, Head], Prefix, Depth>
   :
       | `${Prefix}${StageHints<S, Current>}`
       | `${Prefix}${TerminalHints<S, Current>}`
@@ -836,7 +1072,7 @@ type PipelineHints<
           ? never
           : Stage<S, Join<Current>> extends { grouped: true }
             ? `${Prefix}${Join<Current>} select`
-            : `${Prefix}${Join<Current>} ${'select' | 'where' | 'order by' | 'group by' | (Stage<S, Join<Current>> extends { filtering: true } ? 'and' : never) | (S extends { prefixed: true } ? never : Operation)}`);
+            : `${Prefix}${Join<Current>} ${'select' | 'where' | 'order by' | 'group by' | (Stage<S, Join<Current>> extends { filtering: true } ? 'and' | 'or' : never) | (S extends { prefixed: true } ? never : Operation)}`);
 
 interface Subject {
   name: string;
@@ -929,7 +1165,13 @@ type ExecutionRow<Row, Steps extends unknown[], Values, Given> = Steps extends [
   ? Step extends ['select', infer Text extends string]
     ? ExecutionRow<Output<Projection<Row, Text>, Values>, Rest, Values, Given>
     : Step extends ['where', infer Text extends string]
-      ? ExecutionRow<ParameterEquality<Row, Text, Given>, Rest, Values, Given>
+      ? ApplyText<Row, object, object, string, Text, Given> extends infer Applied
+        ? [Applied] extends [never]
+          ? never
+          : Applied extends { row: infer Next }
+            ? ExecutionRow<Next, Rest, Values, Given>
+            : never
+        : never
       : Step extends ['order', string]
         ? ExecutionRow<Row, Rest, Values, Given>
         : Step extends ['group', infer Text extends string]

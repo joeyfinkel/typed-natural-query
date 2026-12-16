@@ -147,7 +147,7 @@ webApp(parts);
 selectedWebApp(parts, { where: { id: partId } });
 ```
 
-Use `and` to extend the immediately preceding `where` stage and another `where` to add a separate filter stage. Parameters from the complete accumulated pipeline are supplied only when executing. A prefix result operation such as `first` cannot change during refinement; a trailing terminal such as `select id first` closes the pipeline instead. The fluent methods (`where`, `select`, `orderBy`, `groupBy(...).select(...)`, `first`, `run`) share the same state and types. Correlated scopes, field references, and operator overrides remain later increments.
+Use `and` to extend the last branch of the immediately preceding `where` stage, `or` to add a branch, and another `where` to add a separate filter stage. `and` binds more tightly than `or` unless parentheses group the conditions. Parameters from the complete accumulated pipeline are supplied only when executing. A prefix result operation such as `first` cannot change during refinement; a trailing terminal such as `select id first` closes the pipeline instead. The fluent methods (`where`, `select`, `orderBy`, `groupBy(...).select(...)`, `first`, `run`) share the same state and types. Correlated scopes, field references, and operator overrides remain later increments.
 
 ## Adopting in Texivora Studio
 

@@ -30,7 +30,7 @@ Preparing a branch does not read a collection getter or invoke predicates. Execu
 
 Prefix operations work in strings, such as `first where price > 100 select name`. Prepared terminal methods return execution-only callables: `.select('name').first().run()` executes a bound query. Alternatively, put first, any, none, or all after the final stage, such as select name first. A trailing terminal closes a prepared pipeline: only execution arguments are accepted afterward. Prefix queries remain refinable for compatibility; do not combine a prefix result operation with a trailing terminal.
 
-An `and` continues the immediately preceding where stage. Within that stage, conditions run left to right for each row and stop at the first false condition. Two separate where stages each finish for all surviving rows before the next begins. A continuation after projection or before a filter is rejected.
+`and` and `or` continue the immediately preceding where stage. `and` binds more tightly than `or`; parentheses select the other grouping. Within that stage, conditions run left to right for each row: `and` stops at the first false condition and `or` stops at the first true one. Two separate where stages each finish for all surviving rows before the next begins. A continuation before any filter, or after projection, sorting, or grouping, is rejected.
 
 ## Types and values
 
@@ -40,7 +40,7 @@ Parameters are validated and snapshotted before the source is read. Results and 
 
 ## Supported language
 
-Pipelines support repeated `where`, `select`, `order by`, and `group by` stages with `count`, `sum`, `avg`, `min`, and `max`, strict equality `=`, numeric `>`, membership `in`, named source predicates and their `not` form, and nested `coalesce` projections. Predicates receive original source rows and are available only before projection. Custom aggregates, `or`, joins, asynchronous sources, and arbitrary function calls are not implemented.
+Pipelines support repeated `where`, `select`, `order by`, and `group by` stages with `count`, `sum`, `avg`, `min`, and `max`, strict equality `=`, numeric `>`, membership `in`, `and`/`or` filters, named source predicates and their `not` form, and nested `coalesce` projections. Predicates receive original source rows and are available only before projection. Custom aggregates, joins, asynchronous sources, and arbitrary function calls are not implemented.
 
 The deprecated `grammar: 'natural'` configuration selects the earlier language with flat parameter objects. These guides teach the default pipeline API; its namespaced options and fluent methods should not be mixed with natural expressions.
 

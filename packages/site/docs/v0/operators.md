@@ -15,7 +15,35 @@ Use comparisons in `where` and value expressions in `select`. Both read fields f
 | `>`      | Finite numeric comparison                            | `price > $minimum` |
 | `in`     | Strict equality with any element of a parameter list | `kind in $kinds`   |
 
-Equality distinguishes null from undefined. It does not coerce text into numbers or implement three-valued logic. Numeric comparisons require finite numeric operands. Use `and` for another condition in the same filter, or add another `where` stage. Conditions within one filter short-circuit left to right for each row; separate stages finish across the collection in order. An `and` cannot follow a projection. `or`, `is`, inequality, string matching, and array-field containment are not pipeline operators.
+Equality distinguishes null from undefined. It does not coerce text into numbers or implement three-valued logic. Numeric comparisons require finite numeric operands. Combine conditions in the same filter with [`and` and `or`](#combine-conditions), or add another `where` stage. `is`, inequality, string matching, and array-field containment are not pipeline operators.
+
+## Combine conditions
+
+```ts twoslash
+import { createQuery } from 'typed-natural-query';
+
+interface Part {
+  id: number;
+  kind: 'web' | 'backend';
+  archived: boolean;
+}
+const parts: Part[] = [
+  { id: 1, kind: 'web', archived: false },
+  { id: 2, kind: 'backend', archived: true },
+];
+const query = createQuery({ collection: parts });
+const rows = query("where (kind = 'web' or kind = 'backend') and id = 1");
+rows;
+//^?
+```
+
+`and` binds more tightly than `or`. `archived = true or kind = 'web' and id = 1` means archived rows, plus web rows whose id is 1. Parentheses apply the `and` to both branches, as in the example. `not` still applies only to the next predicate: `not open or archived = true` is `(not open) or archived = true`. `not` before a parenthesized group is rejected.
+
+Each `or` branch is checked from the rows entering the filter, then the branch results are unioned. `kind = 'web' or kind = 'backend'` keeps both variants, so a field that exists on only one of them stays on that variant. A named predicate such as `open or kind = 'web'` leaves the original rows in the union, so `kind` is not narrowed. An optional parameter that may be omitted or undefined makes its own branch match every row, and the `or` stays as wide as the incoming rows.
+
+`and` and `or` can also continue the immediately preceding where stage. `where kind = 'web' or kind = 'backend'` followed by `and id = 1` attaches to the last branch. The same `and` after `where (kind = 'web' or kind = 'backend')` applies to both, because the parentheses stay grouped. A leading `or` adds a new branch. A continuation has to follow a where stage, so it cannot follow `select`, `order by`, or `group by`.
+
+Within one filter, `and` stops at the first false condition and `or` stops at the first true condition, left to right for each row. A later `where` still runs only after the whole preceding filter has finished. Parameters from every branch are required, including a branch that short-circuiting does not evaluate. `or` is reserved; quote a field with that name.
 
 ## Quoting and aliases
 
@@ -99,7 +127,7 @@ A key must be a field whose non-nullish values are all text, all numbers, or all
 
 Text compares by UTF-16 code unit, not by locale: ascending order puts `A` before `a`, but `z` before `É`. Numbers compare by value; `-0` ties with `0`, and `NaN` sorts after every other number in both directions. Ascending order puts false before true; descending order reverses it. Null and undefined tie with each other and sort last in both directions unless `nulls first` is specified. Rows with equal keys keep their incoming order.
 
-Sorting returns a new array and never mutates the source. It reads all of its incoming rows before later stages and terminals run, so `order by priority desc first` returns the highest priority row. `nulls` is reserved; quote a field with that name. An `and` cannot follow `order by`.
+Sorting returns a new array and never mutates the source. It reads all of its incoming rows before later stages and terminals run, so `order by priority desc first` returns the highest priority row. `nulls` is reserved; quote a field with that name. `and` and `or` have to continue a where stage, so they cannot follow `order by`.
 
 ## Group and count rows
 

@@ -1,6 +1,6 @@
 import { QueryEvaluationError, QueryParameterError } from '../errors.js';
 
-import type { Condition, Operation, SortKey, Stage, Value } from './parse.js';
+import type { Condition, Filter, Operation, SortKey, Stage, Value } from './parse.js';
 
 type Namespace = 'select' | 'where';
 interface Requirement {
@@ -32,9 +32,7 @@ function requirements(stages: readonly Stage[]) {
     });
   };
 
-  for (const stage of stages.flatMap<Exclude<Stage, { kind: 'conjunction' }>>((stage) =>
-    stage.kind === 'conjunction' ? stage.conditions : [stage],
-  )) {
+  for (const stage of stages.flatMap((stage) => flattenFilter(stage))) {
     if (stage.kind === 'select') {
       const next = new Map<string, string>();
 
@@ -330,6 +328,40 @@ function parameters(stages: readonly Stage[], args: unknown[]) {
   return result;
 }
 
+function flattenFilter(stage: Stage): readonly Stage[] {
+  if (stage.kind === 'conjunction' || stage.kind === 'disjunction') {
+    return stage.conditions.flatMap((condition) => flattenFilter(condition));
+  }
+
+  if (stage.kind === 'parentheses') {
+    return flattenFilter(stage.condition);
+  }
+
+  return [stage];
+}
+
+function matchesFilter(
+  filter: Filter,
+  row: object,
+  values: ReadonlyMap<string, unknown>,
+  extras: ReadonlyMap<string, (row: object) => boolean>,
+  subject: string,
+): boolean {
+  if (filter.kind === 'conjunction') {
+    return filter.conditions.every((condition) => matchesFilter(condition, row, values, extras, subject));
+  }
+
+  if (filter.kind === 'disjunction') {
+    return filter.conditions.some((condition) => matchesFilter(condition, row, values, extras, subject));
+  }
+
+  if (filter.kind === 'parentheses') {
+    return matchesFilter(filter.condition, row, values, extras, subject);
+  }
+
+  return matches(filter, row, values, extras, subject);
+}
+
 function matches(
   condition: Condition,
   row: object,
@@ -489,8 +521,7 @@ export function executePipeline(
       if (stage.kind === 'order') {
         rows = sortRows(rows, stage.keys, subject);
       } else if (stage.kind !== 'select') {
-        const conditions = stage.kind === 'conjunction' ? stage.conditions : [stage];
-        rows = rows.filter((row) => conditions.every((condition) => matches(condition, row, values.where, extras, subject)));
+        rows = rows.filter((row) => matchesFilter(stage, row, values.where, extras, subject));
       } else {
         rows = rows.map((row) => {
           const output: Record<string, unknown> = {};

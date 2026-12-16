@@ -56,7 +56,7 @@ const filtered = search.run({ where: { minimum: 100 } });
 const skipped = search.run(undefined);
 ```
 
-Omitting an optional value or supplying undefined skips that condition. Null is a supplied value, not a skip marker; it must fit the field and operator. Only optional filter parameters use `?`; optional projection parameters are rejected. Equality results narrow when a supplied value guarantees filtering, and stay broad when an optional condition may be skipped.
+Omitting an optional value or supplying undefined skips that condition. Null is a supplied value, not a skip marker; it must fit the field and operator. Only optional filter parameters use `?`; optional projection parameters are rejected. Equality results narrow when a supplied value guarantees filtering, and stay broad when an optional condition may be skipped. Inside `or`, a branch that may be skipped matches every row, so the whole filter stays as wide as the incoming rows; see [combining conditions](./operators.md#combine-conditions).
 
 ## Read changing data
 
