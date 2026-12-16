@@ -549,8 +549,15 @@ type WhereOne<S extends State<unknown>, Text extends string> = State<
   S['extras']
 > &
   History<S, ['where', Text]> & { filtering: true };
-type ShapeState<S extends State<unknown>, Row, Select, Where> = State<Row, Select, Where, S['projected'], S['operation'], S['extras']>;
-type ReplaceWhereHistory<S, Text extends string> = {
+type ShapeState<S extends State<unknown>, Row, Select extends object, Where extends object> = State<
+  Row,
+  Select,
+  Where,
+  S['projected'],
+  S['operation'],
+  S['extras']
+>;
+type ReplaceWhereHistory<S extends { row: unknown }, Text extends string> = {
   history: S extends { history: [...infer Init, ['where', string]] }
     ? [...Init, ['where', Text]]
     : S extends { history: infer Steps extends unknown[] }
@@ -572,7 +579,14 @@ type TakeGroup<Tokens extends string[], Depth extends unknown[] = [], Current ex
       : TakeGroup<Rest, Depth, [...Current, Head]>
   : never;
 /** and binds tighter than or. Each or branch starts from the same incoming row; parentheses seal a nested filter. */
-type ApplyAtom<Row, Select, Where, Extras extends string, Tokens extends string[], Given = never> = Tokens extends []
+type ApplyAtom<
+  Row,
+  Select extends object,
+  Where extends object,
+  Extras extends string,
+  Tokens extends string[],
+  Given = never,
+> = Tokens extends []
   ? never
   : ValidConditionText<State<Row, Select, Where, false, 'all', Extras>, Join<Tokens>> extends true
     ? {
@@ -583,8 +597,8 @@ type ApplyAtom<Row, Select, Where, Extras extends string, Tokens extends string[
     : never;
 type ParseConjunction<
   Row,
-  Select,
-  Where,
+  Select extends object,
+  Where extends object,
   Extras extends string,
   Tokens extends string[],
   Given = never,
@@ -594,7 +608,7 @@ type ParseConjunction<
     ? ApplyAtom<Row, Select, Where, Extras, Current, Given> extends infer Applied
       ? [Applied] extends [never]
         ? never
-        : Applied extends { row: infer NextRow; select: infer NextSelect; where: infer NextWhere }
+        : Applied extends { row: infer NextRow; select: infer NextSelect extends object; where: infer NextWhere extends object }
           ? ParseConjunction<NextRow, NextSelect, NextWhere, Extras, Rest, Given>
           : never
       : never
@@ -602,7 +616,7 @@ type ParseConjunction<
       ? ApplyAtom<Row, Select, Where, Extras, Current, Given> extends infer Applied
         ? [Applied] extends [never]
           ? never
-          : Applied extends { row: infer NextRow; select: infer NextSelect; where: infer NextWhere }
+          : Applied extends { row: infer NextRow; select: infer NextSelect extends object; where: infer NextWhere extends object }
             ? { row: NextRow; select: NextSelect; where: NextWhere; rest: Tokens }
             : never
         : never
@@ -613,7 +627,7 @@ type ParseConjunction<
               ? ApplyText<Row, Select, Where, Extras, Join<Inner>, Given> extends infer Applied
                 ? [Applied] extends [never]
                   ? never
-                  : Applied extends { row: infer NextRow; select: infer NextSelect; where: infer NextWhere }
+                  : Applied extends { row: infer NextRow; select: infer NextSelect extends object; where: infer NextWhere extends object }
                     ? After extends ['and', ...infer Tail extends string[]]
                       ? ParseConjunction<NextRow, NextSelect, NextWhere, Extras, Tail, Given>
                       : { row: NextRow; select: NextSelect; where: NextWhere; rest: After }
@@ -626,11 +640,11 @@ type ParseConjunction<
   : ApplyAtom<Row, Select, Where, Extras, Current, Given> extends infer Applied
     ? [Applied] extends [never]
       ? never
-      : Applied extends { row: infer NextRow; select: infer NextSelect; where: infer NextWhere }
+      : Applied extends { row: infer NextRow; select: infer NextSelect extends object; where: infer NextWhere extends object }
         ? { row: NextRow; select: NextSelect; where: NextWhere; rest: [] }
         : never
     : never;
-type ParseDisjunction<Row, Select, Where, Extras extends string, Tokens extends string[], Given = never> =
+type ParseDisjunction<Row, Select extends object, Where extends object, Extras extends string, Tokens extends string[], Given = never> =
   ParseConjunction<Row, Select, Where, Extras, Tokens, Given> extends infer First
     ? [First] extends [never]
       ? never
@@ -658,12 +672,20 @@ type ParseDisjunction<Row, Select, Where, Extras extends string, Tokens extends 
           : { row: BranchRow; last: BranchRow; select: BranchSelect; where: BranchWhere; rest: Rest }
         : never
     : never;
-type ApplyText<Row, Select, Where, Extras extends string, Text extends string, Given = never> = [Lex<Text>] extends [never]
+type ApplyText<Row, Select extends object, Where extends object, Extras extends string, Text extends string, Given = never> = [
+  Lex<Text>,
+] extends [never]
   ? never
   : ParseDisjunction<Row, Select, Where, Extras, Lex<Text>, Given> extends infer Parsed
     ? [Parsed] extends [never]
       ? never
-      : Parsed extends { row: infer NextRow; last: infer Last; select: infer NextSelect; where: infer NextWhere; rest: [] }
+      : Parsed extends {
+            row: infer NextRow;
+            last: infer Last;
+            select: infer NextSelect extends object;
+            where: infer NextWhere extends object;
+            rest: [];
+          }
         ? { row: NextRow; last: Last; select: NextSelect; where: NextWhere }
         : never
     : never;
@@ -679,7 +701,7 @@ type FreshWhere<S extends State<unknown>, Text extends string> =
   ApplyText<S['row'], S['select'], S['where'], S['extras'], Text> extends infer Applied
     ? [Applied] extends [never]
       ? never
-      : Applied extends { row: infer Row; last: infer Last; select: infer Select; where: infer WhereParams }
+      : Applied extends { row: infer Row; last: infer Last; select: infer Select extends object; where: infer WhereParams extends object }
         ? State<Row, Select, WhereParams, S['projected'], S['operation'], S['extras']> &
             FilterFields<Text, S['row'], S['select'], S['where'], Last> &
             History<S, ['where', Text]>
@@ -689,13 +711,18 @@ type ContinuedWhere<S extends State<unknown>, Keyword extends string, Body exten
   filtering: true;
   filterText: infer Prefix extends string;
   filterRow: infer Row;
-  filterSelect: infer Select;
-  filterWhere: infer WhereParams;
+  filterSelect: infer Select extends object;
+  filterWhere: infer WhereParams extends object;
 }
   ? ApplyText<Row, Select, WhereParams, S['extras'], `${Prefix} ${Keyword} ${Body}`> extends infer Applied
     ? [Applied] extends [never]
       ? never
-      : Applied extends { row: infer NextRow; last: infer Last; select: infer NextSelect; where: infer NextWhere }
+      : Applied extends {
+            row: infer NextRow;
+            last: infer Last;
+            select: infer NextSelect extends object;
+            where: infer NextWhere extends object;
+          }
         ? State<NextRow, NextSelect, NextWhere, S['projected'], S['operation'], S['extras']> &
             FilterFields<`${Prefix} ${Keyword} ${Body}`, Row, Select, WhereParams, Last> &
             ReplaceWhereHistory<S, `${Prefix} ${Keyword} ${Body}`>
@@ -714,7 +741,7 @@ type ClosedGroup<
   ApplyText<Branch['row'], Branch['select'], Branch['where'], Branch['extras'], Join<Inner>> extends infer Applied
     ? [Applied] extends [never]
       ? `${Prefix}(${ConditionHints<Branch, Inner>}`
-      : Applied extends { row: infer Row; select: infer Select; where: infer WhereParams }
+      : Applied extends { row: infer Row; select: infer Select extends object; where: infer WhereParams extends object }
         ? Rest extends ['and', ...infer Tail extends string[]]
           ? ConditionHints<Source, Tail, [], `${Prefix}(${Join<Inner>}) and `, ShapeState<Branch, Row, Select, WhereParams>>
           : Rest extends ['or', ...infer Tail extends string[]]
@@ -1007,13 +1034,18 @@ type StageHints<S extends State<unknown>, Tokens extends string[]> = Tokens exte
           filtering: true;
           lastRow: infer Last;
           filterRow: infer SourceRow;
-          filterSelect: infer SourceSelect;
-          filterWhere: infer SourceWhere;
+          filterSelect: infer SourceSelect extends object;
+          filterWhere: infer SourceWhere extends object;
         }
         ? `and ${ConditionHints<ShapeState<S, SourceRow, SourceSelect, SourceWhere>, HintTokens<Join<Body>>, [], '', ShapeState<S, Last, S['select'], S['where']>>}`
         : never
       : Tokens extends ['or', ...infer Body extends string[]]
-        ? S extends { filtering: true; filterRow: infer SourceRow; filterSelect: infer SourceSelect; filterWhere: infer SourceWhere }
+        ? S extends {
+            filtering: true;
+            filterRow: infer SourceRow;
+            filterSelect: infer SourceSelect extends object;
+            filterWhere: infer SourceWhere extends object;
+          }
           ? `or ${CheckedWhere<ShapeState<S, SourceRow, SourceSelect, SourceWhere>, Join<Body>>}`
           : never
         : Tokens extends ['order', 'by', ...infer Body extends string[]]
