@@ -1,5 +1,12 @@
 # typed-natural-query-devtools
 
+## 0.1.2
+
+### Patch Changes
+
+- Updated dependencies [492db59]
+  - typed-natural-query@0.7.0
+
 ## 0.1.1
 
 ### Patch Changes
