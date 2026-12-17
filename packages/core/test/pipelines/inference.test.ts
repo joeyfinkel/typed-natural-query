@@ -1319,3 +1319,103 @@ const paid: { region: 'eu'; total: number | null }[] = sales('group by region se
     service.dispose();
   }
 });
+
+it('unions or branches, keeps and tighter, and preserves parentheses', () => {
+  const text = `import { createQuery, defineQuery } from '../src/index.js';
+type Part = { id: number; kind: 'web' | 'backend'; archived: boolean };
+const parts: Part[] = [];
+const query = createQuery({ collection: parts, extras: { open: (part: Part) => !part.archived } });
+const either: ({ kind: 'web' } | { kind: 'backend' })[] = query("where kind = 'web' or kind = 'backend'");
+const precedence: ({ kind: 'web'; id: number } | { kind: 'backend'; id: 1 })[] = query("where kind = 'web' or kind = 'backend' and id = 1");
+// @ts-expect-error and binds only the last or branch, so the web branch keeps every id.
+const overnarrowed: ({ kind: 'web'; id: 1 } | { kind: 'backend'; id: 1 })[] = query("where kind = 'web' or kind = 'backend' and id = 1");
+const grouped: ({ kind: 'web'; id: 1 } | { kind: 'backend'; id: 1 })[] = query("where (kind = 'web' or kind = 'backend') and id = 1");
+const continued: ({ kind: 'web'; id: number } | { kind: 'backend'; id: 1 })[] = query.where("kind = 'web' or kind = 'backend'")('and id = 1').run();
+const sealed: ({ kind: 'web'; id: 1 } | { kind: 'backend'; id: 1 })[] = query.where("(kind = 'web' or kind = 'backend')")('and id = 1').run();
+const widened: Part[] = query.where('open or kind = $kind?').run();
+// @ts-expect-error A skipped optional branch matches every row, so kind stays broad.
+const onlyWeb: { kind: 'web' }[] = query.where('open or kind = $kind?').run();
+type Variant = { kind: 'web'; url: string } | { kind: 'backend'; port: number } | { kind: 'mobile'; store: string };
+const variants = createQuery({ collection: [] as Variant[] });
+const apps: ({ kind: 'web'; url: string } | { kind: 'backend'; port: number })[] = variants("where kind = 'web' or kind = 'backend'");
+// @ts-expect-error A predicate branch leaves the original rows in the union.
+const notNarrowed: { kind: 'web' }[] = query("where open or kind = 'web'");
+// @ts-expect-error The other variant remains, so port is not available on every row.
+variants("where kind = 'web' or kind = 'backend' select port");
+const options = query.where('kind = $kind or id = $id');
+options.run({ where: { kind: 'web', id: 1 } });
+// @ts-expect-error Both or branches contribute required parameters.
+options.run({ where: { kind: 'web' } });
+// @ts-expect-error A continuation cannot cross a projection.
+query.select('id')("or kind = 'web'");
+// @ts-expect-error or requires a preceding filter.
+query.build('or id = 1');
+const definition = defineQuery<Part>()().where("kind = 'web' or kind = 'backend'");
+const defined: ({ kind: 'web' } | { kind: 'backend' })[] = definition.on(parts).run();
+`;
+  const service = createService(text);
+
+  try {
+    expect(service.getSemanticDiagnostics(fixturePath).map((diagnostic) => diagnostic.messageText)).toEqual([]);
+  } finally {
+    service.dispose();
+  }
+});
+
+it('suggests stages after a parenthesized or and accepts either projected literal', () => {
+  const text = `import { createQuery } from '../src/index.js';
+const query = createQuery({ collection: [] as { id: number }[] });
+const chosen: { tag: 'b' }[] = query.select('$tag as tag').where("tag = 'a' or tag = 'b'").run({ select: { tag: 'b' } });
+const other: { tag: 'a' }[] = query.select('$tag as tag').where("tag = 'a' or tag = 'b'").run({ select: { tag: 'a' } });
+// @ts-expect-error The projected value must equal one of the or literals.
+query.select('$tag as tag').where("tag = 'a' or tag = 'b'").run({ select: { tag: 'c' } });
+// @ts-expect-error and requires the parameter to satisfy both literals.
+query.select('$tag as tag').where("tag = 'a' and tag = 'b'").run({ select: { tag: 'a' } });
+const ids: { id: 1 | 2 }[] = query('where id = 1 or id = 2');
+const numericTag: { tag: number }[] = query.select('$tag as tag').where("tag = 'a' or tag > 1").run({ select: { tag: 2 } });
+const textOrNumber: { tag: 'a' | 1 }[] = query.select('$tag as tag').where("tag = 1 or tag = 'a'").run({ select: { tag: 'a' } });
+const numberOrText: { tag: 'a' | 1 }[] = query.select('$tag as tag').where("tag = 1 or tag = 'a'").run({ select: { tag: 1 } });
+// @ts-expect-error A numeric comparison rejects text even on another branch.
+query.select('$tag as tag').where("tag = 'a' or tag > 1").run({ select: { tag: 'a' } });
+// @ts-expect-error One parameter cannot be both a scalar and a membership list.
+query.where('id = $value or id in $value').run({ where: { value: 2 } });
+`;
+  const checked = createService(text);
+  const prefix = `import { createQuery } from '../src/index.js'; const query = createQuery({ collection: [] as { id: number }[] });\n`;
+  const calls = ['query("where (id = 1 or id = 2) select " );', "query.where('(id = 1 or id = 2) and ' );"];
+  const completions = prefix + calls.join('\n');
+  const service = createService(completions);
+
+  try {
+    expect(checked.getSemanticDiagnostics(fixturePath).map((diagnostic) => diagnostic.messageText)).toEqual([]);
+    const selectAt = completions.indexOf(calls[0]!, prefix.length) + calls[0]!.lastIndexOf('"');
+    const andAt = completions.indexOf(calls[1]!, prefix.length) + calls[1]!.lastIndexOf("'");
+    const selectEntries = service.getCompletionsAtPosition(fixturePath, selectAt, {})?.entries.map((entry) => entry.name);
+    const andEntries = service.getCompletionsAtPosition(fixturePath, andAt, {})?.entries.map((entry) => entry.name);
+
+    expect(selectEntries).toContain('where (id = 1 or id = 2) select id');
+    expect(andEntries).toContain('(id = 1 or id = 2) and id = 1');
+  } finally {
+    checked.dispose();
+    service.dispose();
+  }
+});
+
+it('suggests or continuations against the incoming row, not the previous branch', () => {
+  const prefix = `import { createQuery } from '../src/index.js'; const query = createQuery({ collection: [] as { id: number; kind: 'web' | 'backend' }[] });\n`;
+  const calls = ['query("where kind = \'web\' or " );', 'query.where("kind = \'web\' or " );', 'query.where("kind = \'web\'")("or " );'];
+  const expected = ["where kind = 'web' or kind = 'backend'", "kind = 'web' or kind = 'backend'", "or kind = 'backend'"];
+  const text = prefix + calls.join('\n');
+  const service = createService(text);
+
+  try {
+    for (const [index, call] of calls.entries()) {
+      const position = text.indexOf(call, prefix.length) + call.lastIndexOf('"');
+      const entries = service.getCompletionsAtPosition(fixturePath, position, {})?.entries.map((entry) => entry.name);
+
+      expect(entries, call).toContain(expected[index]);
+    }
+  } finally {
+    service.dispose();
+  }
+});

@@ -914,6 +914,65 @@ it('follows sort ordering for min and max and JavaScript arithmetic for sum and 
   }
 });
 
+it('filters with or, giving and the tighter precedence unless parentheses group it', () => {
+  const query = createQuery({ collection: items, extras: { open: (part) => !part.archived } });
+  const webOrArchived = [items[0], items[1], items[2]];
+
+  expect(query("where kind = 'web' or archived = true")).toEqual(webOrArchived);
+  expect(query.where("kind = 'web' or archived = true").run()).toEqual(webOrArchived);
+  expect(query("where archived = true or kind = 'web' and id = 1")).toEqual([items[0], items[1]]);
+  expect(query("where (archived = true or kind = 'web') and id = 1")).toEqual([items[0]]);
+  expect(query.where("kind = 'web' or kind = 'backend'")('and id = 3').run()).toEqual([items[0], items[2]]);
+  expect(query.where("(kind = 'web' or kind = 'backend')")('and id = 3').run()).toEqual([items[2]]);
+  expect(query.where("kind = 'backend'")("or kind = 'web'").where('id = 1').run()).toEqual([items[0]]);
+  expect(definition.build("where kind = 'web' or id = 2").run(items)).toEqual([items[0], items[1], items[2]]);
+  const registry = createQuery({ sources: { part: items } });
+
+  expect(registry('parts where archived = true or id = 1')).toEqual([items[0], items[1]]);
+  expect(registry.parts("where kind = 'backend' or id = 1 select id")).toEqual([{ id: 1 }, { id: 2 }]);
+  expect(query('where kind = $kind or id = $id', { where: { kind: 'backend', id: 1 } })).toEqual([items[0], items[1]]);
+  expect(query('where kind = $kind? or id = 2')).toEqual(items);
+  expect(query('where kind = $kind? or id = 2', { where: { kind: 'backend' } })).toEqual([items[1]]);
+  expect(createQuery({ collection: [{ or: 1 }, { or: 2 }] })('where "or" = 1 or "or" = 2')).toEqual([{ or: 1 }, { or: 2 }]);
+
+  for (const expression of ['or id = 1', 'where id = 1 or', 'where (id = 1', 'where id = 1)', 'select id or id = 1', 'order by id or id']) {
+    expect(() => Reflect.apply(query, undefined, [expression]), expression).toThrow(QuerySyntaxError);
+  }
+
+  expect(() => Reflect.apply(query.select('id'), undefined, ["or kind = 'web'"])).toThrow(QuerySyntaxError);
+});
+
+it('short-circuits or and and per row without skipping a later where stage', () => {
+  const calls: string[] = [];
+  const query = createQuery({
+    collection: items,
+    extras: {
+      passes: (part) => {
+        calls.push(`passes:${part.id}`);
+
+        return true;
+      },
+      fails: (part) => {
+        calls.push(`fails:${part.id}`);
+
+        return false;
+      },
+    },
+  });
+
+  expect(query('where passes or fails')).toEqual(items);
+  expect(calls).toEqual(['passes:1', 'passes:2', 'passes:3']);
+  calls.length = 0;
+  expect(query('where fails or passes')).toEqual(items);
+  expect(calls).toEqual(['fails:1', 'passes:1', 'fails:2', 'passes:2', 'fails:3', 'passes:3']);
+  calls.length = 0;
+  expect(query('where fails and passes')).toEqual([]);
+  expect(calls).toEqual(['fails:1', 'fails:2', 'fails:3']);
+  calls.length = 0;
+  query.where('passes or fails').where('fails').run();
+  expect(calls).toEqual(['passes:1', 'passes:2', 'passes:3', 'fails:1', 'fails:2', 'fails:3']);
+});
+
 it('lets a trailing terminal close a continued filter from a callable refinement', () => {
   const query = createQuery({ collection: items });
 

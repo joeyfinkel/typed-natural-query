@@ -21,12 +21,16 @@ export interface SortKey {
   readonly nulls: 'first' | 'last';
   readonly position: number;
 }
-export type Stage =
+export type Filter =
   | Condition
+  | { readonly kind: 'conjunction'; readonly conditions: readonly Filter[] }
+  | { readonly kind: 'disjunction'; readonly conditions: readonly Filter[] }
+  | { readonly kind: 'parentheses'; readonly condition: Filter };
+export type Stage =
+  | Filter
   | { readonly kind: 'select'; readonly fields: readonly { readonly name: string; readonly value: Value }[] }
   | { readonly kind: 'order'; readonly keys: readonly SortKey[] }
-  | { readonly kind: 'group'; readonly keys: readonly string[] }
-  | { readonly kind: 'conjunction'; readonly conditions: readonly Condition[] };
+  | { readonly kind: 'group'; readonly keys: readonly string[] };
 export type Operation = 'all' | 'first' | 'any' | 'none';
 export type Aggregate = 'count' | 'sum' | 'avg' | 'min' | 'max';
 
@@ -256,13 +260,186 @@ function parseStage(
   return Object.freeze({ kind: 'select', fields: Object.freeze(selections) });
 }
 
+function isConnector(token: Token | undefined, word: 'and' | 'or') {
+  return token !== undefined && !token.quoted && token.text === word;
+}
+
+function booleanFilter(kind: 'conjunction' | 'disjunction', conditions: readonly Filter[]): Filter {
+  const [only] = conditions;
+
+  if (conditions.length === 1 && only) {
+    return only;
+  }
+
+  return Object.freeze({ kind, conditions: Object.freeze(conditions) });
+}
+
+function atomsOf(filter: Filter): readonly Filter[] {
+  if (filter.kind === 'conjunction') {
+    return filter.conditions;
+  }
+
+  return [filter];
+}
+
+function branchesOf(filter: Filter): readonly Filter[] {
+  if (filter.kind === 'disjunction') {
+    return filter.conditions;
+  }
+
+  return [filter];
+}
+
+/** and attaches to the last or-branch; or adds a branch. Parentheses stay sealed atoms. */
+function combineFilter(keyword: 'and' | 'or', preceding: Filter, next: Filter): Filter {
+  const left = branchesOf(preceding);
+  const right = branchesOf(next);
+
+  if (keyword === 'or') {
+    return booleanFilter('disjunction', [...left, ...right]);
+  }
+
+  const last = left.at(-1);
+  const [first, ...rest] = right;
+
+  if (!last || !first) {
+    return next;
+  }
+
+  const merged = booleanFilter('conjunction', [...atomsOf(last), ...atomsOf(first)]);
+
+  return booleanFilter('disjunction', [...left.slice(0, -1), merged, ...rest]);
+}
+
+function isFilter(stage: Stage): stage is Filter {
+  return (
+    stage.kind === 'where' ||
+    stage.kind === 'predicate' ||
+    stage.kind === 'conjunction' ||
+    stage.kind === 'disjunction' ||
+    stage.kind === 'parentheses'
+  );
+}
+
+function rejectFilterConnector(tokens: Token[], expression: string) {
+  const connector = tokens.find((token) => !token.quoted && (token.text === 'and' || token.text === 'or'));
+
+  if (connector) {
+    syntax(expression, `${connector.text} must continue the immediately preceding where stage.`, connector.position);
+  }
+}
+
+function parseDisjunction(
+  tokens: Token[],
+  index: number,
+  expression: string,
+  fields: ReadonlySet<string> | undefined,
+  extras: ReadonlyMap<string, (row: object) => boolean>,
+): { readonly filter: Filter; readonly index: number } {
+  const terms: Filter[] = [];
+  let parsed = parseConjunction(tokens, index, expression, fields, extras);
+
+  terms.push(parsed.filter);
+
+  while (isConnector(tokens[parsed.index], 'or')) {
+    parsed = parseConjunction(tokens, parsed.index + 1, expression, fields, extras);
+    terms.push(parsed.filter);
+  }
+
+  return { filter: booleanFilter('disjunction', terms), index: parsed.index };
+}
+
+function parseConjunction(
+  tokens: Token[],
+  index: number,
+  expression: string,
+  fields: ReadonlySet<string> | undefined,
+  extras: ReadonlyMap<string, (row: object) => boolean>,
+): { readonly filter: Filter; readonly index: number } {
+  const terms: Filter[] = [];
+  let parsed = parsePrimary(tokens, index, expression, fields, extras);
+
+  terms.push(parsed.filter);
+
+  while (isConnector(tokens[parsed.index], 'and')) {
+    parsed = parsePrimary(tokens, parsed.index + 1, expression, fields, extras);
+    terms.push(parsed.filter);
+  }
+
+  return { filter: booleanFilter('conjunction', terms), index: parsed.index };
+}
+
+function parsePrimary(
+  tokens: Token[],
+  index: number,
+  expression: string,
+  fields: ReadonlySet<string> | undefined,
+  extras: ReadonlyMap<string, (row: object) => boolean>,
+): { readonly filter: Filter; readonly index: number } {
+  const token = tokens[index];
+
+  if (!token) {
+    syntax(expression, 'Expected a filter condition.', expression.length);
+  }
+
+  if (!token.quoted && (token.text === 'and' || token.text === 'or' || token.text === ')')) {
+    syntax(expression, 'Expected a filter condition.', token.position);
+  }
+
+  if (!token.quoted && token.text === '(') {
+    const inner = parseDisjunction(tokens, index + 1, expression, fields, extras);
+    const closing = tokens[inner.index];
+
+    if (!closing || closing.quoted || closing.text !== ')') {
+      syntax(expression, 'Expected a closing parenthesis.', closing?.position ?? expression.length);
+    }
+
+    return {
+      filter: Object.freeze({ kind: 'parentheses', condition: inner.filter }),
+      index: inner.index + 1,
+    };
+  }
+
+  let end = index;
+
+  while (end < tokens.length) {
+    const current = tokens[end];
+
+    if (current && !current.quoted && (current.text === 'and' || current.text === 'or' || current.text === ')' || current.text === '(')) {
+      break;
+    }
+
+    end++;
+  }
+
+  const condition = parseStage('where', tokens.slice(index, end), expression, fields, extras);
+
+  if (condition.kind !== 'where' && condition.kind !== 'predicate') {
+    syntax(expression, 'Expected a filter condition.', token.position);
+  }
+
+  return { filter: condition, index: end };
+}
+
+function parseFilter(
+  tokens: Token[],
+  expression: string,
+  fields: ReadonlySet<string> | undefined,
+  extras: ReadonlyMap<string, (row: object) => boolean>,
+) {
+  const parsed = parseDisjunction(tokens, 0, expression, fields, extras);
+
+  if (parsed.index !== tokens.length) {
+    syntax(expression, 'Expected a filter condition.', tokens[parsed.index]?.position ?? expression.length);
+  }
+
+  return parsed.filter;
+}
+
 function parseOrder(tokens: Token[], expression: string, fields: ReadonlySet<string> | undefined): Stage {
   const keys: SortKey[] = [];
-  const conjunction = tokens.find((token) => token.text === 'and' && !token.quoted);
 
-  if (conjunction) {
-    syntax(expression, 'and must continue the immediately preceding where stage.', conjunction.position);
-  }
+  rejectFilterConnector(tokens, expression);
 
   for (const entry of splitExpressions(tokens, expression)) {
     const field = identifier(entry[0], expression);
@@ -299,6 +476,8 @@ function parseOrder(tokens: Token[], expression: string, fields: ReadonlySet<str
 }
 
 function parseGroup(tokens: Token[], expression: string, fields: ReadonlySet<string> | undefined): Stage {
+  rejectFilterConnector(tokens, expression);
+
   const keys = splitExpressions(tokens, expression).map((entry) => {
     const field = identifier(entry[0], expression);
 
@@ -371,6 +550,7 @@ export function parsePipeline(
       (keyword.text !== 'select' &&
         keyword.text !== 'where' &&
         keyword.text !== 'and' &&
+        keyword.text !== 'or' &&
         keyword.text !== 'order' &&
         keyword.text !== 'group')
     ) {
@@ -403,16 +583,16 @@ export function parsePipeline(
     } else if (keyword.text === 'group') {
       stage = parseGroup(body, expression, fields);
     } else {
-      const conditions: Condition[] = [];
+      let filter = parseFilter(body, expression, fields, extras);
 
-      if (keyword.text === 'and') {
+      if (keyword.text === 'and' || keyword.text === 'or') {
         const preceding = stages.at(-1) ?? (prefixOperation ? undefined : previous);
 
-        if (!preceding || preceding.kind === 'select' || preceding.kind === 'order' || preceding.kind === 'group') {
-          syntax(expression, 'and must continue the immediately preceding where stage.', keyword.position);
+        if (!preceding || !isFilter(preceding)) {
+          syntax(expression, `${keyword.text} must continue the immediately preceding where stage.`, keyword.position);
         }
 
-        conditions.push(...(preceding.kind === 'conjunction' ? preceding.conditions : [preceding]));
+        filter = combineFilter(keyword.text, preceding, filter);
 
         if (stages.length > 0) {
           stages.pop();
@@ -421,24 +601,7 @@ export function parsePipeline(
         }
       }
 
-      let beginning = 0;
-
-      for (let cursor = 0; cursor <= body.length; cursor++) {
-        if (cursor !== body.length && (body[cursor]?.quoted || body[cursor]?.text !== 'and')) {
-          continue;
-        }
-
-        const condition = parseStage('where', body.slice(beginning, cursor), expression, fields, extras);
-
-        if (condition.kind !== 'where' && condition.kind !== 'predicate') {
-          syntax(expression, 'Expected a filter condition.', keyword.position);
-        }
-
-        conditions.push(condition);
-        beginning = cursor + 1;
-      }
-
-      stage = conditions.length === 1 ? conditions[0]! : Object.freeze({ kind: 'conjunction', conditions: Object.freeze(conditions) });
+      stage = filter;
     }
 
     stages.push(stage);
