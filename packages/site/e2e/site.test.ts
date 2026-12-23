@@ -27,7 +27,7 @@ test('marketing demo, Spacious navigation, hover types and search work after hyd
   expect(errors).toEqual([]);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Queries that read');
   await page.getByRole('button', { name: 'Show this step' }).last().click();
-  await expect(page.locator('.collection-heading')).toContainText('1 / 4 matching');
+  await expect(page.locator('.collection-heading')).toContainText('2 / 4 matching');
   await page.evaluate(() => Reflect.set(window, '__navigationMarker', 'client-navigation'));
   await page.getByRole('link', { name: 'Start building' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your first query');
@@ -35,11 +35,11 @@ test('marketing demo, Spacious navigation, hover types and search work after hyd
   expect(await page.evaluate(() => Reflect.get(window, '__navigationMarker'))).toBe('client-navigation');
   await page.locator('#main-content').getByRole('link', { name: 'inspect the type safety' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('See the type safety');
-  const hover = page.locator('.twoslash-hover').filter({ hasText: 'matches' }).first();
+  const hover = page.locator('.twoslash-hover').filter({ hasText: /rows$/ }).first();
   await hover.hover();
   const popup = page.getByRole('tooltip');
   await expect(popup).toBeVisible();
-  await expect(popup).toContainText('Product[]');
+  await expect(popup).toContainText('category: "audio"');
   await page.keyboard.press('Control+k');
   await page.getByPlaceholder('Search documentation…').fill('getters');
   await expect(page.getByRole('dialog')).toBeVisible();
@@ -84,9 +84,9 @@ test('docs share the site identity and code blocks keep types readable', async (
       .first()
       .evaluate((element) => getComputedStyle(element).backgroundColor),
   ).toBe('rgba(0, 0, 0, 0)');
-  const token = page.locator('.twoslash-hover').filter({ hasText: 'matches' }).first();
+  const token = page.locator('.twoslash-hover').filter({ hasText: /rows$/ }).first();
   await token.focus();
-  await expect(page.getByRole('tooltip')).toContainText('Product[]');
+  await expect(page.getByRole('tooltip')).toContainText('category: "audio"');
   const bounds = await page.getByRole('tooltip').boundingBox();
   expect(bounds?.width).toBeGreaterThan(300);
   await page.keyboard.press('Escape');
@@ -105,7 +105,7 @@ test('docs share the site identity and code blocks keep types readable', async (
   await page.getByRole('button', { name: 'Copy code', exact: true }).first().click();
   await expect(page.getByRole('status')).toHaveText('Code copied to clipboard.');
   const copied = await page.evaluate(() => Reflect.get(window, '__copiedCode'));
-  expect(copied).toContain('const matches');
+  expect(copied).toContain('const rows');
   expect(copied).not.toContain('TYPE INFORMATION');
   expect(copied).not.toContain('^?');
   await page.screenshot({ path: 'test-results/docs-consistency.png', fullPage: false });
@@ -115,10 +115,10 @@ test('type tooltips fit the mobile viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/docs/v0/type-safety');
   await page.waitForLoadState('networkidle');
-  const token = page.locator('.twoslash-hover').filter({ hasText: 'matches' }).first();
+  const token = page.locator('.twoslash-hover').filter({ hasText: /rows$/ }).first();
   await token.scrollIntoViewIfNeeded();
   await token.focus();
-  await expect(page.getByRole('tooltip')).toContainText('Product[]');
+  await expect(page.getByRole('tooltip')).toContainText('category: "audio"');
   const bounds = await page.getByRole('tooltip').boundingBox();
   expect(bounds?.x).toBeGreaterThanOrEqual(0);
   expect((bounds?.x ?? 0) + (bounds?.width ?? 0)).toBeLessThanOrEqual(390);
@@ -166,19 +166,28 @@ test('one mobile drawer navigates between the homepage and documentation', async
 });
 
 test('mobile scrolling builds the query with the result kept on screen', async ({ page }) => {
+  const steps = [
+    { progress: 0.1, matching: 4 },
+    { progress: 0.3, matching: 3 },
+    { progress: 0.5, matching: 2 },
+    { progress: 0.7, matching: 2 },
+    { progress: 0.9, matching: 2 },
+  ];
+
   for (const height of [844, 667]) {
     await page.setViewportSize({ width: 390, height });
     await page.goto('/');
     await page.waitForLoadState('networkidle');
 
-    for (const [index, progress] of [0.05, 0.35, 0.6, 0.9].entries()) {
+    for (const [index, { progress, matching }] of steps.entries()) {
       await page.locator('.query-story').evaluate((element, progress) => {
         const header = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--site-header-height'));
         const start = window.scrollY + element.getBoundingClientRect().top - header;
         const distance = element.getBoundingClientRect().height - window.innerHeight + header;
         window.scrollTo({ top: start + distance * progress, behavior: 'instant' });
       }, progress);
-      await expect(page.locator('.collection-heading')).toContainText(`${4 - index} / 4 matching`);
+      await expect(page.locator('.mobile-story-progress .step-number')).toContainText(`0${index + 1} / 05`);
+      await expect(page.locator('.collection-heading')).toContainText(`${matching} / 4 matching`);
       const result = await page.locator('.result-line').boundingBox();
       expect(result?.y).toBeGreaterThan(64);
       expect((result?.y ?? 0) + (result?.height ?? 0)).toBeLessThanOrEqual(height);
