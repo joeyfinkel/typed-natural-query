@@ -2,6 +2,10 @@
 
 A TypeScript query experiment: filter and project collections with checked strings such as `where open select id, kind` or immutable fluent stages, with inferred parameters and narrowed result shapes.
 
+[![Watch the typed-natural-query introduction](packages/site/public/media/introduction-poster.jpg)](https://typednaturalquery.dev/#watch)
+
+[▶ Watch the introduction](https://typednaturalquery.dev/#watch) (1:47)
+
 Start with the [project goals](planning/goals.md) and [project plan](planning/plan.md). Bind one source with `createQuery({ collection: parts })` or register named sources and use both `query('parts where ...')` and `query.parts('where ...')` on the same function. Define reusable schema-inferred vocabularies with `defineQuery({ input: schema, extras })`, compose immutable builder filters, and inspect executions through the optional React devtools package. Nested scopes and overrides remain planned work. See the [package README](packages/core/README.md) for supported behavior.
 
 Workspace generated with @jfdevelops/cli.
