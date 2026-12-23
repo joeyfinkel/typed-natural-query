@@ -15,6 +15,7 @@
     "test:ci": "node --test scripts/*.test.mjs",
     "check:package": "node scripts/check-package.mjs",
     "bench:types": "node scripts/measure-query-types.mjs",
+    "bench:size": "node scripts/measure-bundle-size.mjs",
     "bench:runtime": "node scripts/measure-query-runtime.mjs",
     "format": "biome format --write . && eslint --fix .",
     "format:check": "biome format . && eslint .",
