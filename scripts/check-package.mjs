@@ -69,11 +69,20 @@ async function main() {
   const consumer = mkdtempSync(join(tmpdir(), 'tnq-consumer-'));
 
   try {
-    writeFileSync(join(consumer, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
-    runNpm(
-      ['install', '--ignore-scripts', '--no-audit', '--no-fund', archive, packWithPnpm(join(root, 'packages/postgres'), companions)],
-      consumer,
+    writeFileSync(
+      join(consumer, 'package.json'),
+      JSON.stringify({
+        private: true,
+        type: 'module',
+        dependencies: {
+          'typed-natural-query': archive,
+          'typed-natural-query-postgres': packWithPnpm(join(root, 'packages/postgres'), companions),
+        },
+        // The peer range can name a core version whose changeset has not been applied yet.
+        overrides: { 'typed-natural-query': '$typed-natural-query' },
+      }),
     );
+    runNpm(['install', '--ignore-scripts', '--no-audit', '--no-fund'], consumer);
     writeFileSync(
       join(consumer, 'tsconfig.json'),
       JSON.stringify({
