@@ -4,6 +4,8 @@ import { pageHead } from '../lib/seo';
 
 import { usePackageVersion } from '../lib/package-version';
 
+import { IntroductionVideo } from './-components/introduction-video';
+
 import { QueryStory } from './-components/query-story';
 
 export const Route = createFileRoute('/')({
@@ -35,7 +37,7 @@ function Home() {
           <Link className="primary-link" to="/docs/v0/$slug" params={{ slug: 'getting-started' }}>
             Start building
           </Link>
-          <a className="quiet-link" href="#the-idea">
+          <a className="quiet-link" href="#watch">
             See it in motion ↓
           </a>
         </div>
@@ -62,6 +64,13 @@ function Home() {
           <span>CHECKED AS YOU TYPE</span>
           <span>EXECUTED ON YOUR DATA</span>
         </div>
+      </section>
+      <section id="watch" className="video-intro" aria-labelledby="watch-heading">
+        <div className="eyebrow">SEE IT IN MOTION</div>
+        <h2 id="watch-heading">
+          From an array <em>to an answer.</em>
+        </h2>
+        <IntroductionVideo />
       </section>
       <section id="the-idea" className="story-intro">
         <div className="eyebrow">FROM COLLECTION TO CONVERSATION</div>
