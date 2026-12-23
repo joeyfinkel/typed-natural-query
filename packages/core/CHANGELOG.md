@@ -1,5 +1,15 @@
 # typed-natural-query
 
+## 0.8.0
+
+### Minor Changes
+
+- b3570bc: Add the `typed-natural-query/plan` entry point, which lets other packages read a prepared pipeline's stages, validate its parameters, and extend the `QueryError` family. `typed-natural-query-postgres` uses it.
+
+### Patch Changes
+
+- e2952c8: Compile pipeline filters once per prepared query instead of interpreting them for every row, and look up `in` lists by set membership. Results, evaluation order, and errors are unchanged.
+
 ## 0.7.0
 
 ### Minor Changes

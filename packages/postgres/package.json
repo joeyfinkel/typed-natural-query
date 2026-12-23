@@ -1,6 +1,6 @@
 {
   "name": "typed-natural-query-postgres",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Compile typed-natural-query pipelines to parameterized Postgres statements.",
   "type": "module",
   "repository": {

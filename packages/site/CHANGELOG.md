@@ -1,5 +1,13 @@
 # typed-natural-query-site
 
+## 0.0.5
+
+### Patch Changes
+
+- Updated dependencies [e2952c8]
+- Updated dependencies [b3570bc]
+  - typed-natural-query@0.8.0
+
 ## 0.0.4
 
 ### Patch Changes
