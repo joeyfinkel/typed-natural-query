@@ -1,6 +1,8 @@
 import { QueryEvaluationError, QueryParameterError } from '../errors.js';
 
-import type { Condition, Filter, Operation, SortKey, Stage, Value } from './parse.js';
+import type { CompiledStage } from './compile.js';
+
+import type { Operation, SortKey, Stage, Value } from './parse.js';
 
 type Namespace = 'select' | 'where';
 interface Requirement {
@@ -340,72 +342,6 @@ function flattenFilter(stage: Stage): readonly Stage[] {
   return [stage];
 }
 
-function matchesFilter(
-  filter: Filter,
-  row: object,
-  values: ReadonlyMap<string, unknown>,
-  extras: ReadonlyMap<string, (row: object) => boolean>,
-  subject: string,
-): boolean {
-  if (filter.kind === 'conjunction') {
-    return filter.conditions.every((condition) => matchesFilter(condition, row, values, extras, subject));
-  }
-
-  if (filter.kind === 'disjunction') {
-    return filter.conditions.some((condition) => matchesFilter(condition, row, values, extras, subject));
-  }
-
-  if (filter.kind === 'parentheses') {
-    return matchesFilter(filter.condition, row, values, extras, subject);
-  }
-
-  return matches(filter, row, values, extras, subject);
-}
-
-function matches(
-  condition: Condition,
-  row: object,
-  values: ReadonlyMap<string, unknown>,
-  extras: ReadonlyMap<string, (row: object) => boolean>,
-  subject: string,
-) {
-  try {
-    if (condition.kind === 'predicate') {
-      const predicate = extras.get(condition.name);
-
-      if (!predicate) {
-        throw new TypeError('Registered predicate is unavailable.');
-      }
-
-      return condition.negate ? !predicate(row) : predicate(row);
-    }
-
-    const right = condition.value.kind === 'parameter' ? values.get(condition.value.name) : condition.value.value;
-
-    if (condition.value.kind === 'parameter' && condition.value.optional && right === undefined) {
-      return true;
-    }
-
-    const left: unknown = Reflect.get(row, condition.field);
-
-    if (condition.operator === 'in') {
-      return Array.isArray(right) && right.some((value: unknown) => value === left);
-    }
-
-    if (condition.operator === '=') {
-      return left === right;
-    }
-
-    if (typeof left !== 'number' || !Number.isFinite(left) || typeof right !== 'number') {
-      throw new TypeError('Numeric comparisons require finite numbers.');
-    }
-
-    return left > right;
-  } catch (cause) {
-    throw new QueryEvaluationError({ subject, field: condition.kind === 'predicate' ? condition.name : condition.field }, { cause });
-  }
-}
-
 type SortValue = string | number | boolean | null | undefined;
 
 /** Nullish placement and NaN-after-numbers do not flip with direction; everything else compares by code unit, value, or false before true. */
@@ -499,17 +435,17 @@ function sortRows(rows: readonly object[], keys: readonly SortKey[], subject: st
 /** Eager stage order is observable: each stage finishes before the next starts, including before terminals. */
 export function executePipeline(
   stages: readonly Stage[],
+  compiled: readonly CompiledStage[],
   operation: Operation,
   args: unknown[],
   read: () => readonly object[],
   subject: string,
-  extras: ReadonlyMap<string, (row: object) => boolean> = new Map(),
 ) {
   const values = parameters(stages, args);
   let rows: readonly object[] = read();
   let grouped: Grouped | undefined;
 
-  for (const stage of stages) {
+  for (const stage of compiled) {
     try {
       if (stage.kind === 'group') {
         const groups = groupRows(rows, stage.keys, subject);
@@ -520,8 +456,8 @@ export function executePipeline(
 
       if (stage.kind === 'order') {
         rows = sortRows(rows, stage.keys, subject);
-      } else if (stage.kind !== 'select') {
-        rows = rows.filter((row) => matchesFilter(stage, row, values.where, extras, subject));
+      } else if (stage.kind === 'filter') {
+        rows = rows.filter(stage.bind(values.where));
       } else {
         rows = rows.map((row) => {
           const output: Record<string, unknown> = {};
@@ -540,10 +476,7 @@ export function executePipeline(
         throw cause;
       }
 
-      throw new QueryEvaluationError(
-        { subject, ...(stage.kind === 'where' ? { field: stage.field } : stage.kind === 'predicate' ? { field: stage.name } : {}) },
-        { cause },
-      );
+      throw new QueryEvaluationError({ subject, ...(stage.kind === 'filter' ? stage.context : {}) }, { cause });
     }
   }
 

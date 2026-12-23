@@ -8,6 +8,8 @@ import { readCollection, registerSources } from '../query/registry.js';
 
 import { executePipeline } from './execute.js';
 
+import { compileStages, type CompiledStage, type Predicates } from './compile.js';
+
 import { parsePipeline, type Operation, type ParsedPipeline, type Stage } from './parse.js';
 
 import { syntax } from './tokenize.js';
@@ -26,7 +28,7 @@ interface Context {
   readonly subject: string;
   readonly subjects: readonly PipelineSubject[];
   readonly selected: PipelineSubject | undefined;
-  readonly extras: ReadonlyMap<string, (row: object) => boolean>;
+  readonly extras: Predicates;
 }
 
 function validateCollection(collection: unknown) {
@@ -34,6 +36,9 @@ function validateCollection(collection: unknown) {
     throw new QueryRegistrationError({ subject: 'source', reason: 'Expected an array or collection getter.' });
   }
 }
+
+/** Compiled stages live as long as the cached prefix they came from, whose context fixes their predicates and subject. */
+const compiledPrefixes = new WeakMap<Prefix, readonly CompiledStage[]>();
 
 /** Collection-free immutable prefixes are the only values in this bounded cache. */
 class PipelinePlan {
@@ -98,6 +103,21 @@ class PipelinePlan {
     return parts.flat();
   }
 
+  compiled(): readonly CompiledStage[] {
+    if (!this.prefix) {
+      return [];
+    }
+
+    let compiled = compiledPrefixes.get(this.prefix);
+
+    if (!compiled) {
+      compiled = compileStages(this.stages(), this.context.extras, this.context.subject);
+      compiledPrefixes.set(this.prefix, compiled);
+    }
+
+    return compiled;
+  }
+
   operation(): Operation {
     let prefix = this.prefix;
 
@@ -145,11 +165,11 @@ class PipelineBinding {
 
         return executePipeline(
           this.plan.stages(),
+          this.plan.compiled(),
           operation,
           parameters,
           () => readCollection(source, this.plan.context.subject),
           this.plan.context.subject,
-          this.plan.context.extras,
         );
       },
       () => this.describe(),
@@ -167,11 +187,11 @@ class PipelineBinding {
 
         return executePipeline(
           next.plan.stages(),
+          next.plan.compiled(),
           next.plan.operation(),
           args,
           () => readCollection(this.source, this.plan.context.subject),
           this.plan.context.subject,
-          this.plan.context.extras,
         );
       },
       () => next?.describe() ?? [],
