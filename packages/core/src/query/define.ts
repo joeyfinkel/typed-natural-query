@@ -12,6 +12,8 @@ import { ParseCache } from './cache.js';
 
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 
+import { readExecutionListener, type QueryExecutionListener } from './execution.js';
+
 import { QueryObserver } from '../devtools/observer.js';
 
 import { createPreparedQuery } from '../builder/query.js';
@@ -97,11 +99,18 @@ export class QueryDefinition<Shape extends object, Extras> {
  */
 function createDefinitionFactory<Shape extends object>() {
   /** Create a reusable ordered pipeline definition. */
-  function define(options?: undefined): Pipeline<Shape>;
+  function define(options?: {
+    extras?: undefined;
+    /** Called after each execution with its timing and outcome, for metrics, tracing, or logs. */
+    onExecution?: QueryExecutionListener | undefined;
+    grammar?: never;
+  }): Pipeline<Shape>;
 
   /** Define original-row predicates for where stages before projection. */
   function define<const Extras extends Record<string, unknown>>(options: {
     extras: { [Name in keyof Extras]: (item: Shape) => boolean };
+    /** Called after each execution with its timing and outcome, for metrics, tracing, or logs. */
+    onExecution?: QueryExecutionListener | undefined;
     grammar?: never;
   }): PipelineDefinition<Shape, Extras>;
 
@@ -124,19 +133,23 @@ function createDefinitionFactory<Shape extends object>() {
     options: Options,
   ): Options extends undefined ? Pipeline<Shape> : QueryDefinition<Shape, Options extends { extras: infer Extras } ? Extras : {}>;
 
-  function define(options?: { extras?: Record<string, (item: Shape) => boolean> | undefined; grammar?: 'natural' }): unknown {
+  function define(options?: {
+    extras?: Record<string, (item: Shape) => boolean> | undefined;
+    onExecution?: QueryExecutionListener | undefined;
+    grammar?: 'natural';
+  }): unknown {
     if (options?.grammar === 'natural') {
       return new QueryDefinition<Shape, {}>(options.extras);
     }
 
-    if (options !== undefined && Reflect.ownKeys(options).some((key) => key !== 'extras')) {
+    if (options !== undefined && Reflect.ownKeys(options).some((key) => key !== 'extras' && key !== 'onExecution')) {
       throw new QueryRegistrationError({
         subject: 'source',
         reason: 'Pipelines are the default; natural is the only legacy grammar option.',
       });
     }
 
-    return createPipeline({ extras: options?.extras });
+    return createPipeline({ extras: options?.extras, onExecution: options && readExecutionListener(options) });
   }
 
   return define;
@@ -152,12 +165,16 @@ export function defineQuery<const Input extends StandardSchemaV1<unknown, object
   input: Input;
   /** Original-row predicates, available to where stages before projection. */
   extras: { [Name in keyof Extras]: (item: StandardSchemaV1.InferOutput<Input>) => boolean };
+  /** Called after each execution with its timing and outcome, for metrics, tracing, or logs. */
+  onExecution?: QueryExecutionListener | undefined;
   grammar?: never;
 }): PipelineDefinition<StandardSchemaV1.InferOutput<Input>, Extras>;
 
 export function defineQuery<const Input extends StandardSchemaV1<unknown, object>>(options: {
   /** Standard Schema whose output object supplies the original row vocabulary. */
   input: Input;
+  /** Called after each execution with its timing and outcome, for metrics, tracing, or logs. */
+  onExecution?: QueryExecutionListener | undefined;
   /** Pipelines are the default and require no grammar option. */
   grammar?: never;
 }): Pipeline<StandardSchemaV1.InferOutput<Input>>;
@@ -225,12 +242,12 @@ export function defineQuery(options?: unknown): unknown {
     return new QueryDefinition(Reflect.get(options, 'extras'));
   }
 
-  if (Reflect.ownKeys(options).some((key) => key !== 'input' && key !== 'extras')) {
+  if (Reflect.ownKeys(options).some((key) => key !== 'input' && key !== 'extras' && key !== 'onExecution')) {
     throw new QueryRegistrationError({
       subject: 'source',
       reason: 'Pipelines are the default; natural is the only legacy grammar option.',
     });
   }
 
-  return createPipeline({ extras: Reflect.get(options, 'extras') });
+  return createPipeline({ extras: Reflect.get(options, 'extras'), onExecution: readExecutionListener(options) });
 }
