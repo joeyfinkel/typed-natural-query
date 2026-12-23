@@ -18,6 +18,8 @@ yarn add typed-natural-query typed-natural-query-postgres
 bun add typed-natural-query typed-natural-query-postgres
 ```
 
+`typed-natural-query` is a peer dependency, and its version must satisfy `>=0.8.0 <1.0.0`.
+
 The package produces SQL text and values. It does not include a database driver or open a connection.
 
 ```ts
@@ -46,6 +48,8 @@ const todos = statement.mapRows(result.rows);
 // { id: number; title: string | null }[]
 ```
 
+Each `in` filter binds at most one array holding the list's non-null values, so the driver must accept JavaScript arrays as Postgres arrays. PGlite and node-postgres both do.
+
 The compiled function takes the same options as running the pipeline. `mapRows` infers its result from the declared row, the stages, and those options. It returns the rows, the first row (or `undefined` when none match), or a boolean to match the terminal; the driver decodes the values. `statement.operation` names that terminal: `all`, `first`, `any`, or `none`. Compiling never reads a collection.
 
 List every field of the original row in `columns` as `text`, `number`, or `boolean`. Nullable fields are allowed, but optional or `undefined` fields are not. Numeric results are cast to `double precision`, so larger `bigint` and high-precision `numeric` values can be rounded; use `number` only where JavaScript number precision is enough. Put the schema in a separate `schema` property, because `table` is quoted as one identifier.
@@ -70,4 +74,4 @@ Both error classes belong to the `QueryError` family from `typed-natural-query` 
 | `PostgresSourceError`      | `invalidPostgresSource`     | Invalid table, schema, or column mapping; `context.column` names the column when one is at fault |
 | `PostgresCompilationError` | `postgresCompilationFailed` | A stage or value that has no Postgres equivalent                                                 |
 
-Execution options are validated first, as they are in memory, so missing or extra options throw the core package's `QueryParameterError`. Values that pass that check but cannot be bound, such as `NaN` in an equality filter, throw `PostgresCompilationError`.
+The table, schema, and column types are validated first. The execution options come next, so missing required parameters or unrecognized options throw the core package's `QueryParameterError`. Only then are the stages compiled, which is when a field missing from `columns` throws `PostgresSourceError`. Values that pass option validation but cannot be bound, such as `NaN` in an equality filter, throw `PostgresCompilationError`.
