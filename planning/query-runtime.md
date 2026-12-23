@@ -35,6 +35,6 @@ Run `pnpm build` followed by `pnpm bench:size`. It bundles and minifies what an 
 | Imports                           | Minified (bytes) | Gzipped (bytes) |
 | --------------------------------- | ---------------- | --------------- |
 | createQuery and defineQuery       | 128370           | 36420           |
-| with typed-natural-query-postgres | 133500           | 38182           |
+| with typed-natural-query-postgres | 133551           | 38192           |
 
 Zod, used only to define error contexts, accounts for most of the core bundle. Replacing it is a separate change.

@@ -157,6 +157,17 @@ it('keeps fractional operands exact against integer columns', async () => {
   expect(await execute(toPostgres(definition.where('id > $minimum'), source)({ where: { minimum: 1e300 } }))).toEqual([]);
 });
 
+it('returns projected numbers exactly when the column is less precise', async () => {
+  await db.exec('CREATE TABLE scores (score real); INSERT INTO scores VALUES (NULL)');
+  const scores = defineQuery<{ score: number | null }>()();
+  const scoreSource = { table: 'scores', columns: { score: 'number' } } as const;
+  const parameter = toPostgres(scores.select('coalesce(score, $fallback) as value'), scoreSource)({ select: { fallback: 16_777_217 } });
+  const literal = toPostgres(scores.select('coalesce(score, 16777217) as value'), scoreSource)();
+
+  expect(await execute(parameter)).toEqual([{ value: 16_777_217 }]);
+  expect(await execute(literal)).toEqual([{ value: 16_777_217 }]);
+});
+
 it('binds a membership list of any length and content as one parameter', async () => {
   const ids = Array.from({ length: 70_000 }, (_, index) => index + 2);
   const statement = toPostgres(definition.where('id in $ids').select('id').orderBy('id'), source)({ where: { ids } });

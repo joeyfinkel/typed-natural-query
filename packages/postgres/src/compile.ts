@@ -143,7 +143,10 @@ export function compilePostgres(stages: readonly Stage[], operation: Operation, 
 
     params.push(value);
 
-    return { text: `$${params.length}::${castFor(type, [value])}`, type };
+    // Only filters pass an expected type. In a projection, COALESCE could round a bigint to a real column's precision.
+    const cast = expected === undefined && type === 'number' ? 'double precision' : castFor(type, [value]);
+
+    return { text: `$${params.length}::${cast}`, type };
   }
 
   /** Bind the whole list as one array, because Postgres limits how many parameters a statement can have. */
