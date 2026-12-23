@@ -1,0 +1,82 @@
+WEBVTT
+
+00:00.900 --> 00:03.781
+You have an array of products, and you want a few of them.
+
+00:03.911 --> 00:06.557
+So you write a filter, then a map, then a sort.
+
+00:06.687 --> 00:10.634
+It works. But anyone reading it has to work backwards to the question.
+
+00:11.184 --> 00:14.449
+Typed Natural Query lets you write the question itself.
+
+00:14.579 --> 00:16.926
+One sentence, checked by TypeScript.
+
+00:17.576 --> 00:19.518
+Start by binding your collection.
+
+00:19.648 --> 00:24.683
+Your item type supplies the vocabulary: every field, and every literal value.
+
+00:24.813 --> 00:29.081
+You can add words of your own, too. Here, inStock is a named predicate.
+
+00:29.731 --> 00:33.742
+Now build a query. “where inStock” drops the sold-out earbuds.
+
+00:34.092 --> 00:38.359
+Add a minimum price, passed in as a typed parameter, and the lamp goes too.
+
+00:38.709 --> 00:42.379
+Select only the fields you need, and every row takes that shape.
+
+00:42.729 --> 00:44.949
+Then order by price, highest first.
+
+00:45.079 --> 00:48.919
+Stages run in order, and each one works on the rows before it.
+
+00:49.569 --> 00:54.861
+To TypeScript, this isn't just a string. Your editor suggests the next word as you type.
+
+00:55.211 --> 00:57.558
+Misspell a field, and it won't compile.
+
+00:57.688 --> 01:01.209
+Ask for a category that doesn't exist, and it won't compile.
+
+01:01.339 --> 01:04.219
+Pass text where a number belongs? Same answer.
+
+01:04.869 --> 01:07.473
+The sentence also decides what you get back.
+
+01:07.603 --> 01:11.273
+Select two fields, and each result has exactly those two.
+
+01:11.403 --> 01:14.987
+Ask for the first match, and you get one item, or undefined.
+
+01:15.117 --> 01:17.699
+Ask whether any exist, and you get a boolean.
+
+01:18.349 --> 01:21.913
+Prefer methods? The same stages work as a fluent builder.
+
+01:22.043 --> 01:25.883
+Define a pipeline once, then run it on any matching collection.
+
+01:26.533 --> 01:32.123
+And with the Postgres package, that same pipeline compiles to a single parameterized SELECT.
+
+01:32.253 --> 01:36.798
+Your values stay out of the SQL text, and the result type carries over.
+
+01:37.548 --> 01:41.197
+Typed Natural Query is experimental, and it's ready to try.
+
+01:41.327 --> 01:45.359
+Install it from npm, and write your next query as a sentence.

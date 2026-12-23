@@ -4,6 +4,7 @@
   "main": "@tanstack/react-start/server-entry",
   "compatibility_date": "2026-12-14",
   "compatibility_flags": ["nodejs_compat"],
+  "assets": { "binding": "ASSETS" },
   "workers_dev": true,
   "routes": [{ "pattern": "typednaturalquery.dev", "custom_domain": true }],
   "observability": {

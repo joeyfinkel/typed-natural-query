@@ -147,6 +147,56 @@
   margin-top: 25px;
   font-size: 9px;
 }
+.video-intro {
+  padding: 100px max(6vw, 24px);
+  max-width: 1500px;
+  margin: auto;
+  border-top: 1px solid #2b3428;
+}
+.video-frame {
+  position: relative;
+  margin-top: 45px;
+}
+.video-frame video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: #101711;
+  border: 1px solid #3c4936;
+  border-radius: 10px;
+}
+.video-frame:has(.video-play) video {
+  opacity: 0.5;
+}
+.video-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 24px;
+  background: var(--lime);
+  color: #172212;
+  border-radius: 5px;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 12px 50px #000a;
+  cursor: pointer;
+}
+.video-play:hover {
+  background: #d5f99a;
+}
+.video-play svg {
+  width: 16px;
+  height: 16px;
+}
+.video-play span {
+  font-weight: 500;
+}
 .story-intro {
   padding-bottom: 30px;
   border-top: 1px solid #2b3428;
@@ -374,11 +424,19 @@
 
 @media (max-width: 760px) {
   .hero,
+  .video-intro,
   .story-intro,
   .features,
   .closing {
     padding-top: 65px;
     padding-bottom: 65px;
+  }
+  .video-frame {
+    margin-top: 28px;
+  }
+  .video-play {
+    padding: 11px 16px;
+    font-size: 13px;
   }
   .hero-bottom {
     font-size: 7px;
