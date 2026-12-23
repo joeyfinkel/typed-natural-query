@@ -85,4 +85,4 @@ Isolated stores also default to development-only capture. For deliberate product
 
 Clear retained history with the panel control or `inspection.clear()`. Call `dispose()` to stop capture and remove subscriptions. Unmounting a panel removes only its own host and subscriptions; a borrowed store stays active. Component options include `defaultOpen`, controlled `open`/`onOpenChange`, a portal `container`, and a CSP `nonce`. `enabled` controls the panel; capture is configured on the store.
 
-Production capture is disabled by default. Guard the inspector import or usage with your bundler's development flag to exclude its UI where appropriate. A runtime no-op alone does not guarantee that every inspector dependency is removed from the production bundle.
+Production capture is disabled by default. Guard the inspector import or usage with your bundler's development flag to exclude its UI where appropriate. A runtime no-op alone does not guarantee that every inspector dependency is removed from the production bundle. To record durations and failures in production, [use an execution listener](./monitoring.md) instead.

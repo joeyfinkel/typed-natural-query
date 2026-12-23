@@ -2,6 +2,8 @@ import type { BoundQuery, QueryRegistry } from '../types/bound.js';
 
 import type { CheckedRegistryDefinition, Collection, CollectionItem } from '../types/query.js';
 
+import type { QueryExecutionListener } from './execution.js';
+
 import type { NamedPredicates, PipelineQuery, PipelineRegistry } from '../pipeline/types.js';
 
 /** A named collection and its source-row predicate vocabulary. */
@@ -22,6 +24,8 @@ export interface CollectionConfiguration<Source extends Collection = Collection>
   sources?: never;
   /** Named boolean predicates, available in where stages before projection. */
   extras?: Record<string, (item: CollectionItem<Source>) => boolean> | undefined;
+  /** Called after each execution with its timing and outcome, for metrics, tracing, or logs. */
+  onExecution?: QueryExecutionListener | undefined;
   /**
    * Select legacy natural-language syntax. Omit this property for pipeline strings and fluent methods.
    * @deprecated Set natural only while migrating legacy natural-language queries.
@@ -37,6 +41,8 @@ export interface RegistryConfiguration<Sources extends Record<string, Collection
   collection?: never;
   /** Configure predicates on individual named sources instead. */
   extras?: never;
+  /** Called after each execution with its timing and outcome, for metrics, tracing, or logs. */
+  onExecution?: QueryExecutionListener | undefined;
   /**
    * Select legacy natural-language syntax. Omit this property for pipeline strings and fluent methods.
    * @deprecated Set natural only while migrating legacy natural-language queries.
@@ -54,7 +60,7 @@ export type QueryConfiguration<
 type UnknownSourceKeys<Definition> = Definition extends Collection ? never : Exclude<keyof Definition, keyof QuerySource>;
 
 export type ValidateQueryConfiguration<Definition> = Record<
-  Exclude<keyof Definition, 'collection' | 'sources' | 'extras' | 'grammar'>,
+  Exclude<keyof Definition, 'collection' | 'sources' | 'extras' | 'onExecution' | 'grammar'>,
   never
 > &
   (Definition extends { collection: unknown }

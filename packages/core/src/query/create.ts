@@ -6,6 +6,10 @@ import { registerSources } from './registry.js';
 
 import { QueryContext } from './context.js';
 
+import { readExecutionListener } from './execution.js';
+
+import { QueryObserver } from '../devtools/observer.js';
+
 import type { Collection } from '../types/query.js';
 
 import { createPipeline } from '../pipeline/query.js';
@@ -13,6 +17,8 @@ import { createPipeline } from '../pipeline/query.js';
 import { createPipelineRegistry } from '../pipeline/registry.js';
 
 import type { CheckedQueryConfiguration, ConfiguredQuery } from './configuration.js';
+
+const configurationKeys = new Set(['collection', 'sources', 'grammar', 'extras', 'onExecution']);
 
 /**
  * Create a typed pipeline query from one collection or a registry of named sources.
@@ -30,7 +36,7 @@ export function createQuery(configuration: unknown, ...rest: unknown[]): unknown
     throw new QueryRegistrationError({ subject: 'source', reason: 'Expected one query configuration object with collection or sources.' });
   }
 
-  if (Reflect.ownKeys(configuration).some((key) => key !== 'collection' && key !== 'sources' && key !== 'grammar' && key !== 'extras')) {
+  if (Reflect.ownKeys(configuration).some((key) => typeof key !== 'string' || !configurationKeys.has(key))) {
     throw new QueryRegistrationError({ subject: 'source', reason: 'Unknown query configuration property.' });
   }
 
@@ -50,10 +56,12 @@ export function createQuery(configuration: unknown, ...rest: unknown[]): unknown
     throw new QueryRegistrationError({ subject: 'source', reason: 'Extras belong to natural-grammar collection definitions.' });
   }
 
+  const onExecution = readExecutionListener(configuration);
+
   if (registry) {
     const sources: unknown = Reflect.get(configuration, 'sources');
 
-    return grammar !== 'natural' ? createPipelineRegistry(sources) : new QueryContext(sources).bind();
+    return grammar !== 'natural' ? createPipelineRegistry(sources, onExecution) : new QueryContext(sources, onExecution).bind();
   }
 
   const collection: unknown = Reflect.get(configuration, 'collection');
@@ -63,7 +71,7 @@ export function createQuery(configuration: unknown, ...rest: unknown[]): unknown
   }
 
   if (grammar !== 'natural') {
-    return createPipeline({ collection, bound: true, extras: Reflect.get(configuration, 'extras') });
+    return createPipeline({ collection, bound: true, extras: Reflect.get(configuration, 'extras'), onExecution });
   }
 
   const source = registerSources({ source: { collection, extras: Reflect.get(configuration, 'extras') } })[0];
@@ -72,5 +80,5 @@ export function createQuery(configuration: unknown, ...rest: unknown[]): unknown
     throw new QueryRegistrationError({ subject: 'source', reason: 'Expected one collection.' });
   }
 
-  return bindSource(source);
+  return bindSource(source, undefined, new QueryObserver('query', source.name, undefined, onExecution));
 }

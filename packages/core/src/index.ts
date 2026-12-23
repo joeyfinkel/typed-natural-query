@@ -7,6 +7,7 @@ export type {
   ValidateQueryConfiguration,
   CheckedQueryConfiguration,
 } from './query/configuration.js';
+export type { QueryExecutionEvent, QueryExecutionListener } from './query/execution.js';
 export { defineQuery } from './query/define.js';
 export type { QueryDefinition } from './query/define.js';
 export type { PreparedQuery } from './builder/types.js';

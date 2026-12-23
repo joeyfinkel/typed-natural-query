@@ -2,6 +2,8 @@ import { QueryObserver } from '../devtools/observer.js';
 
 import { QueryRegistrationError } from '../errors.js';
 
+import type { QueryExecutionListener } from '../query/execution.js';
+
 import { ParseCache } from '../query/cache.js';
 
 import { readCollection, registerSources } from '../query/registry.js';
@@ -191,10 +193,11 @@ class PipelineBinding {
   }
 
   direct(expression: unknown, args: unknown[]) {
+    const prefix = this.plan.prefix?.expression;
     let next: PipelineBinding | undefined;
 
     return this.observer.execute(
-      expression,
+      prefix && typeof expression === 'string' ? `${prefix} ${expression}` : expression,
       args,
       () => {
         next = this.append(expression);
@@ -343,6 +346,7 @@ interface PipelineConfiguration {
   subjects?: readonly PipelineSubject[];
   selected?: PipelineSubject;
   extras?: unknown;
+  onExecution?: QueryExecutionListener | undefined;
 }
 
 /** The public factory supplies the inferred type; runtime configuration is validated independently. */
@@ -350,7 +354,8 @@ export function createPipeline(configuration: PipelineConfiguration = {}) {
   const source = configuration.collection;
   const bound = configuration.bound ?? false;
   const subject = configuration.subject ?? 'source';
-  const observer = configuration.observer ?? new QueryObserver(bound ? 'query' : 'definition', subject);
+  const observer =
+    configuration.observer ?? new QueryObserver(bound ? 'query' : 'definition', subject, undefined, configuration.onExecution);
   const subjects = configuration.subjects ?? [];
   const selected = configuration.selected;
 

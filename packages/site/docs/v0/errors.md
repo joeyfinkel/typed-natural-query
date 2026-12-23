@@ -29,7 +29,7 @@ try {
 }
 ```
 
-Source and predicate failures retain their original cause. Narrow thrown values before reading class-specific properties.
+Source and predicate failures retain their original cause. Narrow thrown values before reading class-specific properties. To record failures from every execution, see [monitoring](./monitoring.md).
 
 ## Identify the stage
 

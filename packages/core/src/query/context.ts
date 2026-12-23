@@ -10,6 +10,8 @@ import { registerSources, type RegisteredSource } from './registry.js';
 
 import { ParseCache } from './cache.js';
 
+import type { QueryExecutionListener } from './execution.js';
+
 import { QueryObserver } from '../devtools/observer.js';
 
 /** Owns registered sources and the cache for queries with explicit subjects. */
@@ -18,10 +20,13 @@ export class QueryContext {
   readonly #cache = new ParseCache<ParsedQuery>();
   readonly #observer: QueryObserver;
 
-  /** @param context - Source registry to validate and register. */
-  constructor(context: unknown) {
+  /**
+   * @param context - Source registry to validate and register.
+   * @param onExecution - Listener shared by the registry and its source accessors.
+   */
+  constructor(context: unknown, onExecution?: QueryExecutionListener) {
     this.#sources = registerSources(context);
-    this.#observer = new QueryObserver('registry', this.#sources.map((source) => source.plural).join(', '));
+    this.#observer = new QueryObserver('registry', this.#sources.map((source) => source.plural).join(', '), undefined, onExecution);
   }
 
   bind() {
