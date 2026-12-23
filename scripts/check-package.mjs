@@ -33,6 +33,26 @@ function runNpm(args, cwd) {
   return execFileSync(process.execPath, [npmCli, ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
 }
 
+/** pnpm replaces workspace ranges with published ones, as Changesets does when it publishes. */
+function packWithPnpm(directory, output) {
+  const isWindows = process.platform === 'win32';
+  const result = JSON.parse(
+    execFileSync('pnpm', ['pack', '--json', '--pack-destination', isWindows ? `"${output}"` : output], {
+      cwd: directory,
+      encoding: 'utf8',
+      shell: isWindows,
+      stdio: ['ignore', 'pipe', 'inherit'],
+      env: { ...process.env, npm_config_ignore_scripts: 'true' },
+    }),
+  );
+  const manifest = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'));
+  const filename = basename(result.filename);
+
+  verifyPack({ ...result, filename }, manifest);
+
+  return join(output, filename);
+}
+
 async function main() {
   const manifest = JSON.parse(readFileSync(join(root, 'packages/core/package.json'), 'utf8'));
   const output = resolve(process.env.PACKAGE_OUTPUT_DIR ?? mkdtempSync(join(tmpdir(), 'tnq-package-')));
@@ -44,11 +64,25 @@ async function main() {
   verifyPack(info, manifest);
 
   const archive = join(output, info.filename);
+  // Kept out of the output directory, whose single archive CI uploads.
+  const companions = mkdtempSync(join(tmpdir(), 'tnq-companions-'));
   const consumer = mkdtempSync(join(tmpdir(), 'tnq-consumer-'));
 
   try {
-    writeFileSync(join(consumer, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
-    runNpm(['install', '--ignore-scripts', '--no-audit', '--no-fund', archive], consumer);
+    writeFileSync(
+      join(consumer, 'package.json'),
+      JSON.stringify({
+        private: true,
+        type: 'module',
+        dependencies: {
+          'typed-natural-query': archive,
+          'typed-natural-query-postgres': packWithPnpm(join(root, 'packages/postgres'), companions),
+        },
+        // The peer range can name a core version whose changeset has not been applied yet.
+        overrides: { 'typed-natural-query': '$typed-natural-query' },
+      }),
+    );
+    runNpm(['install', '--ignore-scripts', '--no-audit', '--no-fund'], consumer);
     writeFileSync(
       join(consumer, 'tsconfig.json'),
       JSON.stringify({
@@ -69,6 +103,7 @@ async function main() {
       `
 import {createQuery, defineQuery, type QueryDefinition} from 'typed-natural-query';
 import {createQueryDevtools} from 'typed-natural-query/devtools';
+import {toPostgres, type PostgresStatement} from 'typed-natural-query-postgres';
 import {z} from 'zod';
 interface Part {id: number; archived: boolean; kind: 'web' | 'backend'}
 const parts: Part[] = [];
@@ -99,6 +134,10 @@ const configuredPipelineRows: {id: number}[] = createQuery({ collection: parts }
 const predicates = {open: (part: Part) => !part.archived};
 createQuery({ collection: parts, extras: predicates, grammar: 'natural' })('where open');
 createQuery({ collection: parts, extras: {open: part => !part.archived}, grammar: 'natural' })('where open');
+const partsTable = {table: 'parts', columns: {id: 'number', archived: 'boolean', kind: 'text'}} as const;
+const statement: PostgresStatement<{id: number}[]> = toPostgres(defineQuery<Part>()().where('id > $minimum').select('id'), partsTable)({where: {minimum: 0}});
+// @ts-expect-error compiling requires the same execution values as running
+toPostgres(defineQuery<Part>()().where('id > $minimum'), partsTable)();
 // @ts-expect-error dependent projection values remain checked in generated declarations
 pipeline(parts, {select: {label: 'app'}, where: {expected: 1}});
 // @ts-expect-error projections remove original vocabulary in generated declarations
@@ -149,9 +188,10 @@ query('where id is $id', surplus);
       join(consumer, 'consumer.mjs'),
       `
 import assert from 'node:assert/strict';
-import {createQuery, defineQuery, QueryParameterError} from 'typed-natural-query';
+import {createQuery, defineQuery, QueryError, QueryParameterError} from 'typed-natural-query';
 import * as publicApi from 'typed-natural-query';
 import {createQueryDevtools} from 'typed-natural-query/devtools';
+import {PostgresSourceError, toPostgres} from 'typed-natural-query-postgres';
 import {z} from 'zod';
 assert.equal('QueryDefinition' in publicApi, false);
 const parts = [{id: 1, archived: false}];
@@ -168,6 +208,8 @@ assert.deepEqual(createQuery({collection: [{k: 'a'}, {k: 'b'}, {k: 'a'}]})('grou
 assert.deepEqual(createQuery({collection: [{k: 'a', n: 1}, {k: 'a', n: null}, {k: 'a', n: 4}]})('group by k select sum(n) as total, avg(n) as mean, max(n) as high'), [{total: 5, mean: 2.5, high: 4}]);
 assert.deepEqual(pipeline.select('id, $label as label').where('label = $expected')({select: {label: 'app'}, where: {expected: 'app'}}), [{id: 1, label: 'app'}]);
 assert.deepEqual(createQuery({ sources: {part: parts} })('parts select id'), [{id: 1}]);
+assert.deepEqual(toPostgres(pipeline.where('id > $minimum').select('id'), {table: 'parts', columns: {id: 'number', archived: 'boolean'}})({where: {minimum: 0}}).params, [0]);
+assert.throws(() => toPostgres(pipeline, {table: 'parts', columns: {}})(), error => error instanceof PostgresSourceError && error instanceof QueryError);
 const registry = createQuery({sources: {part: parts}});
 assert.equal(registry('first part where id > $id', {where: {id: 0}}), parts[0]);
 assert.equal(registry.parts('first part where id > $id', {where: {id: 0}}), parts[0]);

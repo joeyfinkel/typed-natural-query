@@ -2,7 +2,8 @@ import { createError } from '@jfdevelops/create-error';
 
 import { z } from 'zod';
 
-const createQueryError = createError({
+/** Shared by packages that extend the query error family, so one instanceof check covers them. */
+export const createQueryError = createError({
   definition: z.object({ code: z.string() }),
   data: { property: 'context', resolve: ({ input }) => input },
   message: ({ data, implementation }) => implementation(data),

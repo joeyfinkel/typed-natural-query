@@ -7,6 +7,8 @@ Start with the [project goals](planning/goals.md) and [project plan](planning/pl
 Workspace generated with @jfdevelops/cli.
 
 - `packages/core`: typed-natural-query
+- `packages/devtools`: typed-natural-query-devtools, the React inspector
+- `packages/postgres`: typed-natural-query-postgres, the Postgres compiler
 
 Packages build on their own until you link them with workspace dependencies.
 

@@ -22,6 +22,10 @@
       "types": "./dist/devtools.d.mts",
       "import": "./dist/devtools.mjs"
     },
+    "./plan": {
+      "types": "./dist/plan.d.mts",
+      "import": "./dist/plan.mjs"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {

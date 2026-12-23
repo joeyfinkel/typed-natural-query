@@ -1,0 +1,41 @@
+{
+  "name": "typed-natural-query-postgres",
+  "version": "0.0.0",
+  "description": "Compile typed-natural-query pipelines to parameterized Postgres statements.",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/joeyfinkel/typed-natural-query.git",
+    "directory": "packages/postgres"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "prepack": "vp pack"
+  },
+  "dependencies": {
+    "@jfdevelops/create-error": "0.2.3",
+    "zod": "4.6.7"
+  },
+  "peerDependencies": {
+    "typed-natural-query": ">=0.8.0 <1.0.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@types/node": "^24.19.5",
+    "typed-natural-query": "workspace:*",
+    "typescript": "^6.0.3",
+    "vite-plus": "^1.5.0"
+  }
+}

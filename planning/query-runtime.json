@@ -1,0 +1,119 @@
+{
+  "measuredAt": "2026-12-23T15:46:23.848Z",
+  "node": "v26.13.1",
+  "platform": "win32 x64",
+  "cpu": "AMD Ryzen 5 3600 6-Core Processor              ",
+  "rows": 10000,
+  "samples": 40,
+  "methodology": "Median and 90th percentile microseconds per execution. Each scenario warms up for 100 ms, then repeats enough times per sample to outlast timer resolution. With a baseline, samples of both builds alternate in one process. Results are checked before timing. Devtools are not enabled.",
+  "results": [
+    {
+      "name": "membership, 10 values",
+      "baseline": {
+        "medianUs": 5313.4,
+        "p90Us": 6907.5
+      },
+      "current": {
+        "medianUs": 394.26,
+        "p90Us": 477.11
+      },
+      "speedup": 13.48
+    },
+    {
+      "name": "membership, 500 values",
+      "baseline": {
+        "medianUs": 219256.4,
+        "p90Us": 244165.1
+      },
+      "current": {
+        "medianUs": 485.84,
+        "p90Us": 579.51
+      },
+      "speedup": 451.29
+    },
+    {
+      "name": "conjunction",
+      "baseline": {
+        "medianUs": 1663,
+        "p90Us": 1833.77
+      },
+      "current": {
+        "medianUs": 529.37,
+        "p90Us": 602.26
+      },
+      "speedup": 3.14
+    },
+    {
+      "name": "disjunction",
+      "baseline": {
+        "medianUs": 2423.95,
+        "p90Us": 2977.7
+      },
+      "current": {
+        "medianUs": 860.57,
+        "p90Us": 1027.87
+      },
+      "speedup": 2.82
+    },
+    {
+      "name": "named predicate",
+      "baseline": {
+        "medianUs": 521.23,
+        "p90Us": 614.08
+      },
+      "current": {
+        "medianUs": 204.39,
+        "p90Us": 229.32
+      },
+      "speedup": 2.55
+    },
+    {
+      "name": "projection",
+      "baseline": {
+        "medianUs": 4058.1,
+        "p90Us": 4853.2
+      },
+      "current": {
+        "medianUs": 4243.8,
+        "p90Us": 4991.3
+      },
+      "speedup": 0.96
+    },
+    {
+      "name": "sort then first",
+      "baseline": {
+        "medianUs": 8076.5,
+        "p90Us": 9784.1
+      },
+      "current": {
+        "medianUs": 8574.7,
+        "p90Us": 10519
+      },
+      "speedup": 0.94
+    },
+    {
+      "name": "five stages over 3 rows",
+      "baseline": {
+        "medianUs": 3.48,
+        "p90Us": 4.25
+      },
+      "current": {
+        "medianUs": 3.26,
+        "p90Us": 4.43
+      },
+      "speedup": 1.07
+    },
+    {
+      "name": "parse and run a new expression over 3 rows",
+      "baseline": {
+        "medianUs": 8.11,
+        "p90Us": 14.85
+      },
+      "current": {
+        "medianUs": 9.64,
+        "p90Us": 14.83
+      },
+      "speedup": 0.84
+    }
+  ]
+}

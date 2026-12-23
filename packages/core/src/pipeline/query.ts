@@ -8,7 +8,11 @@ import { readCollection, registerSources } from '../query/registry.js';
 
 import { executePipeline } from './execute.js';
 
+import { compileStages, type CompiledStage, type Predicates } from './compile.js';
+
 import { parsePipeline, type Operation, type ParsedPipeline, type Stage } from './parse.js';
+
+import { planKey } from './plan.js';
 
 import { syntax } from './tokenize.js';
 
@@ -26,7 +30,7 @@ interface Context {
   readonly subject: string;
   readonly subjects: readonly PipelineSubject[];
   readonly selected: PipelineSubject | undefined;
-  readonly extras: ReadonlyMap<string, (row: object) => boolean>;
+  readonly extras: Predicates;
 }
 
 function validateCollection(collection: unknown) {
@@ -34,6 +38,9 @@ function validateCollection(collection: unknown) {
     throw new QueryRegistrationError({ subject: 'source', reason: 'Expected an array or collection getter.' });
   }
 }
+
+/** Compiled stages live as long as the cached prefix they came from, whose context fixes their predicates and subject. */
+const compiledPrefixes = new WeakMap<Prefix, readonly CompiledStage[]>();
 
 /** Collection-free immutable prefixes are the only values in this bounded cache. */
 class PipelinePlan {
@@ -98,6 +105,21 @@ class PipelinePlan {
     return parts.flat();
   }
 
+  compiled(): readonly CompiledStage[] {
+    if (!this.prefix) {
+      return [];
+    }
+
+    let compiled = compiledPrefixes.get(this.prefix);
+
+    if (!compiled) {
+      compiled = compileStages(this.stages(), this.context.extras, this.context.subject);
+      compiledPrefixes.set(this.prefix, compiled);
+    }
+
+    return compiled;
+  }
+
   operation(): Operation {
     let prefix = this.prefix;
 
@@ -110,6 +132,18 @@ class PipelinePlan {
     }
 
     return 'all';
+  }
+}
+
+/** Flattens stages only when another compiler asks, because every prepared callable carries one of these. */
+class PlanView {
+  constructor(
+    private readonly plan: PipelinePlan,
+    readonly operation: Operation,
+  ) {}
+
+  get stages() {
+    return this.plan.stages();
   }
 }
 
@@ -145,11 +179,11 @@ class PipelineBinding {
 
         return executePipeline(
           this.plan.stages(),
+          this.plan.compiled(),
           operation,
           parameters,
           () => readCollection(source, this.plan.context.subject),
           this.plan.context.subject,
-          this.plan.context.extras,
         );
       },
       () => this.describe(),
@@ -167,11 +201,11 @@ class PipelineBinding {
 
         return executePipeline(
           next.plan.stages(),
+          next.plan.compiled(),
           next.plan.operation(),
           args,
           () => readCollection(this.source, this.plan.context.subject),
           this.plan.context.subject,
-          this.plan.context.extras,
         );
       },
       () => next?.describe() ?? [],
@@ -196,6 +230,7 @@ class PipelineBinding {
       };
 
       Object.defineProperty(execute, 'run', { value: execute });
+      this.exposePlan(execute);
 
       return Object.freeze(execute);
     }
@@ -242,7 +277,13 @@ class PipelineBinding {
       none: { value: () => this.terminal('none') },
     });
 
+    this.exposePlan(callable);
+
     return Object.freeze(callable);
+  }
+
+  private exposePlan(callable: object, operation: Operation = this.plan.operation()) {
+    Object.defineProperty(callable, planKey, { value: new PlanView(this.plan, operation) });
   }
 
   private appendClause(keyword: string, body: unknown) {
@@ -288,6 +329,7 @@ class PipelineBinding {
   private terminal(operation: Operation) {
     const execute = (...args: unknown[]) => this.execute(args, operation);
     Object.defineProperty(execute, 'run', { value: execute });
+    this.exposePlan(execute, operation);
 
     return Object.freeze(execute);
   }

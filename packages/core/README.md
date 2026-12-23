@@ -41,4 +41,4 @@ Stages execute eagerly in order. Collection getters are read once per execution;
 
 The deprecated `grammar: 'natural'` option retains the earlier natural-language grammar and flat parameters for migration. It is a separate compatibility mode; the examples above use default pipelines.
 
-Read the [first-query tutorial](../site/docs/v0/getting-started.md), [stage model](../site/docs/v0/concepts.md), [parameters](../site/docs/v0/parameters-and-predicates.md), [expressions](../site/docs/v0/operators.md), and [reusable pipelines](../site/docs/v0/reusable-queries.md). The optional React inspector is documented in [query devtools](../site/docs/v0/devtools.md).
+Read the [first-query tutorial](../site/docs/v0/getting-started.md), [stage model](../site/docs/v0/concepts.md), [parameters](../site/docs/v0/parameters-and-predicates.md), [expressions](../site/docs/v0/operators.md), and [reusable pipelines](../site/docs/v0/reusable-queries.md). The optional React inspector is documented in [query devtools](../site/docs/v0/devtools.md). To run a pipeline in Postgres, use [typed-natural-query-postgres](../postgres/README.md).

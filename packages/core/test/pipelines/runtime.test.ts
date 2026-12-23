@@ -980,3 +980,102 @@ it('lets a trailing terminal close a continued filter from a callable refinement
   expect(query('where id > 0 and id = 2 first')).toBe(items[1]);
   expect(() => Reflect.apply(query.build('first where id > 0'), undefined, ['and id = 2 first'])).toThrow(QuerySyntaxError);
 });
+
+it('matches membership by strict equality, including nullish values, signed zeros and NaN', () => {
+  const rows = [{ value: 0 }, { value: '0' }, { value: null }, { value: undefined }, { value: NaN }, { value: false }];
+  const query = defineQuery<{ value: string | number | boolean | null | undefined }>()().where('value in $values');
+  const matching = (values: (string | number | boolean | null | undefined)[]) => query.run(rows, { where: { values } });
+
+  expect(matching([-0])).toEqual([rows[0]]);
+  expect(matching(['0', false])).toEqual([rows[1], rows[5]]);
+  expect(matching([null])).toEqual([rows[2]]);
+  expect(matching([undefined])).toEqual([rows[3]]);
+  expect(matching([NaN])).toEqual([]);
+  expect(matching([])).toEqual([]);
+});
+
+it('reads a membership field once per row even when the list is empty', () => {
+  let reads = 0;
+  const rows = [
+    {
+      get id() {
+        reads++;
+
+        return 1;
+      },
+    },
+  ];
+
+  expect(createQuery({ collection: rows })('where id in $ids', { where: { ids: [] } })).toEqual([]);
+  expect(reads).toBe(1);
+});
+
+it('binds fresh parameters whenever a prepared filter runs again', () => {
+  const query = createQuery({ collection: items }).where('id in $ids? and (id > $minimum? or archived = $archived)');
+
+  expect(query.run({ where: { ids: [1], minimum: 0, archived: true } })).toEqual([items[0]]);
+  expect(query.run({ where: { ids: [2, 3], minimum: 2, archived: false } }).map((row) => row.id)).toEqual(
+    items.filter((row) => (row.id === 2 || row.id === 3) && (row.id > 2 || !row.archived)).map((row) => row.id),
+  );
+  expect(query.run({ where: { archived: true } })).toEqual(items);
+});
+
+it('keeps the field and original cause when a compiled condition fails', () => {
+  const failure = new Error('unreadable');
+  const unreadable = [
+    {
+      get id(): number {
+        throw failure;
+      },
+    },
+  ];
+
+  const fails = (run: () => unknown) => {
+    try {
+      run();
+    } catch (error) {
+      return error;
+    }
+
+    throw new Error('Expected the query to fail.');
+  };
+
+  for (const text of ['id = 1', 'id > 1', '(id = 1 or id = 2) and id = 1'] as const) {
+    expect(fails(() => createQuery({ collection: unreadable }).where(text).run())).toMatchObject({
+      context: { field: 'id' },
+      cause: failure,
+    });
+  }
+
+  expect(
+    fails(() =>
+      defineQuery<{ id: number }>()()
+        .where('id > 1')
+        .run([{ id: NaN }]),
+    ),
+  ).toMatchObject({
+    context: { field: 'id' },
+    cause: new TypeError('Numeric comparisons require finite numbers.'),
+  });
+});
+
+it('names the filtered field when the collection fails after validation', () => {
+  const failure = new Error('collection changed');
+  let reads = 0;
+  const rows = [{ id: 1 }];
+
+  Object.defineProperty(rows, 0, {
+    enumerable: true,
+    get: () => {
+      if (reads++ > 0) {
+        throw failure;
+      }
+
+      return { id: 1 };
+    },
+  });
+
+  expect(() => createQuery({ collection: rows })('where id = 1')).toThrow(
+    expect.objectContaining({ context: { subject: 'source', field: 'id' }, cause: failure }),
+  );
+});
