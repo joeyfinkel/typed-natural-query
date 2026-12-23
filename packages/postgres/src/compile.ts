@@ -1,6 +1,6 @@
-import { parameters } from '../pipeline/execute.js';
+import { resolveParameters, type Filter, type Operation, type Stage, type Value } from 'typed-natural-query/plan';
 
-import type { Filter, Operation, Stage, Value } from '../pipeline/parse.js';
+import { PostgresCompilationError, PostgresSourceError } from './errors.js';
 
 import type { PostgresType } from './types.js';
 
@@ -12,14 +12,18 @@ interface Expression {
 const casts = { text: 'text', number: 'double precision', boolean: 'boolean' } as const;
 
 function fail(reason: string): never {
-  throw new TypeError(`Cannot compile pipeline to Postgres: ${reason}`);
+  throw new PostgresCompilationError({ reason });
 }
 
-function identifier(value: unknown): string {
-  if (typeof value !== 'string' || value.length === 0 || value.includes('\0')) {
-    fail('Identifiers must be nonempty strings without NUL.');
-  }
+function rejectSource(reason: string, column?: string): never {
+  throw new PostgresSourceError(column === undefined ? { reason } : { reason, column });
+}
 
+function isIdentifier(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && !value.includes('\0');
+}
+
+function identifier(value: string) {
   return `"${value.replaceAll('"', '""')}"`;
 }
 
@@ -34,30 +38,35 @@ export function compilePostgres(stages: readonly Stage[], operation: Operation, 
     !record(source.columns) ||
     Reflect.ownKeys(source).some((key) => !['table', 'schema', 'columns'].includes(String(key)))
   ) {
-    fail('Provide table, optional schema, and explicit scalar columns.');
+    rejectSource('Provide table, optional schema, and explicit scalar columns.');
   }
 
-  const relation = [source.schema, source.table]
-    .filter((part, index) => index === 1 || part !== undefined)
-    .map(identifier)
-    .join('.');
+  const { schema, table } = source;
+
+  if (!isIdentifier(table) || (schema !== undefined && !isIdentifier(schema))) {
+    rejectSource('Table and schema names must be nonempty strings without NUL.');
+  }
+
+  const relation = schema === undefined ? identifier(table) : `${identifier(schema)}.${identifier(table)}`;
   let fields = new Map<string, PostgresType | null>();
 
   for (const [name, type] of Object.entries(source.columns)) {
-    identifier(name);
+    if (!isIdentifier(name)) {
+      rejectSource('Column names must be nonempty strings without NUL.', name);
+    }
 
     if (type !== 'text' && type !== 'number' && type !== 'boolean') {
-      fail(`Column "${name}" must declare text, number, or boolean.`);
+      rejectSource('Declare text, number, or boolean.', name);
     }
 
     fields.set(name, type);
   }
 
   if (fields.size === 0) {
-    fail('Declare at least one column.');
+    rejectSource('Declare at least one column.');
   }
 
-  const values = parameters(stages, args);
+  const values = resolveParameters(stages, args);
   const params: (string | number | boolean | null)[] = [];
   let text = `SELECT ${[...fields.keys()].map(identifier).join(', ')} FROM ${relation}`;
   let ordered = false;
@@ -67,7 +76,7 @@ export function compilePostgres(stages: readonly Stage[], operation: Operation, 
     const type = fields.get(name);
 
     if (type === undefined) {
-      fail(`Unknown column "${name}" in the current stage.`);
+      rejectSource('The pipeline reads this field, but it is not declared.', name);
     }
 
     return { text: identifier(name), type };
@@ -179,6 +188,10 @@ export function compilePostgres(stages: readonly Stage[], operation: Operation, 
     }
 
     if (stage.kind === 'select') {
+      if (!stage.fields.every((selected) => isIdentifier(selected.name))) {
+        fail('Output names must be nonempty strings without NUL.');
+      }
+
       const selections = stage.fields.map((selected) => ({ name: selected.name, value: expression(selected.value) }));
       text = `SELECT ${selections.map((selected) => `${selected.value.text} AS ${identifier(selected.name)}`).join(', ')} FROM (${text}) AS q`;
       fields = new Map(selections.map((selected) => [selected.name, selected.value.type]));

@@ -2,9 +2,9 @@ import { PGlite } from '@electric-sql/pglite';
 
 import { afterAll, beforeAll, expect, expectTypeOf, it } from 'vite-plus/test';
 
-import { createQuery, defineQuery } from '../../src/index.js';
+import { createQuery, defineQuery, QueryError, QueryParameterError } from 'typed-natural-query';
 
-import { toPostgres, type PostgresSource, type PostgresStatement } from '../../src/postgres/index.js';
+import { PostgresCompilationError, PostgresSourceError, toPostgres, type PostgresSource, type PostgresStatement } from '../src/index.js';
 
 interface Todo {
   id: number;
@@ -139,6 +139,39 @@ it('rejects unsupported stages, mixed coalesce domains and undefined values', ()
 it('validates namespaced parameters and columns before producing SQL', () => {
   expect(() => toPostgres(definition.where('id > $minimum'), source)({ where: { minimum: NaN } })).toThrow('finite numbers');
   expect(() => toPostgres(definition, { ...source, table: 'bad\0name' })()).toThrow('without NUL');
+});
+
+it('reports failures as typed members of the query error family', () => {
+  const capture = (run: () => unknown) => {
+    try {
+      run();
+    } catch (error) {
+      return error;
+    }
+
+    throw new Error('Expected compilation to fail.');
+  };
+
+  const grouped = capture(() => toPostgres(definition.groupBy('done').select('done, count() as total'), source)());
+  // @ts-expect-error Columns must match the declared input domains.
+  const column = capture(() => toPostgres(definition, { table: 'todos', columns: { ...source.columns, id: 'uuid' } })());
+  // @ts-expect-error Every field of the original row needs a column.
+  const missing = capture(() => toPostgres(definition.where('id = 1'), { table: 'todos', columns: { title: 'text' } })());
+
+  expect(grouped).toBeInstanceOf(PostgresCompilationError);
+  expect(grouped).toBeInstanceOf(QueryError);
+  expect(grouped).toMatchObject({ code: 'postgresCompilationFailed' });
+
+  for (const error of [column, missing]) {
+    expect(error).toBeInstanceOf(PostgresSourceError);
+    expect(error).toBeInstanceOf(QueryError);
+    expect(error).toMatchObject({ code: 'invalidPostgresSource', context: { column: 'id' } });
+  }
+
+  expect(capture(() => toPostgres(definition, { ...source, table: '' })())).toBeInstanceOf(PostgresSourceError);
+  expect(capture(() => toPostgres(definition.where('id > $minimum'), source)({ where: { minimum: NaN } }))).toBeInstanceOf(
+    QueryParameterError,
+  );
 });
 
 it('reuses one compiled query with different execution values', () => {

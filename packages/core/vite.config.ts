@@ -2,7 +2,7 @@ import { defineConfig } from 'vite-plus';
 
 export default defineConfig({
   pack: {
-    entry: { index: 'src/index.ts', devtools: 'src/devtools/index.ts', postgres: 'src/postgres/index.ts' },
+    entry: { index: 'src/index.ts', devtools: 'src/devtools/index.ts', plan: 'src/plan/index.ts' },
     format: 'esm',
     platform: 'neutral',
     fixedExtension: true,

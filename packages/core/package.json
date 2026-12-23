@@ -22,9 +22,9 @@
       "types": "./dist/devtools.d.mts",
       "import": "./dist/devtools.mjs"
     },
-    "./postgres": {
-      "types": "./dist/postgres.d.mts",
-      "import": "./dist/postgres.mjs"
+    "./plan": {
+      "types": "./dist/plan.d.mts",
+      "import": "./dist/plan.mjs"
     },
     "./package.json": "./package.json"
   },
@@ -32,7 +32,6 @@
     "prepack": "vp pack"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.3",
     "@types/node": "^24.19.5",
     "typescript": "^6.0.3",
     "vite-plus": "^1.5.0"

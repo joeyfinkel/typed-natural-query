@@ -32,9 +32,9 @@ Membership previously scanned the whole list for every row, so its gain grows wi
 
 Run `pnpm build` followed by `pnpm bench:size`. It bundles and minifies what an application imports, including dependencies.
 
-| Imports                     | Minified (bytes) | Gzipped (bytes) |
-| --------------------------- | ---------------- | --------------- |
-| createQuery and defineQuery | 128228           | 36378           |
-| with toPostgres             | 132406           | 37811           |
+| Imports                           | Minified (bytes) | Gzipped (bytes) |
+| --------------------------------- | ---------------- | --------------- |
+| createQuery and defineQuery       | 128370           | 36420           |
+| with typed-natural-query-postgres | 133119           | 38079           |
 
 Zod, used only to define error contexts, accounts for most of the core bundle. Replacing it is a separate change.

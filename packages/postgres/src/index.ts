@@ -1,10 +1,12 @@
-import { readPlan, type Planned } from '../pipeline/plan.js';
-
-import type { Arguments, Options, Result, State } from '../pipeline/types.js';
+import { readPlan, type Arguments, type Options, type Planned, type Result, type State } from 'typed-natural-query/plan';
 
 import { compilePostgres } from './compile.js';
 
+import { PostgresCompilationError } from './errors.js';
+
 import type { PostgresSource, PostgresStatement } from './types.js';
+
+export { PostgresCompilationError, PostgresSourceError } from './errors.js';
 
 export type { PostgresSource, PostgresStatement, PostgresType } from './types.js';
 
@@ -19,6 +21,7 @@ export interface PostgresCompiler<Input, S extends State<unknown>, Operation> {
  * Translate a prepared pipeline to parameterized SELECT statements without reading its collection or running predicates.
  * @param query - Prepared pipeline or terminal from createQuery or defineQuery. It alone determines rows and options.
  * @param source - Table and scalar column types backing the pipeline's original rows.
+ * @throws PostgresCompilationError if query is not a prepared pipeline. The returned function throws it for untranslatable stages or values, and PostgresSourceError for an invalid source.
  * @returns A reusable function that accepts the pipeline's execution values and returns one statement.
  */
 export function toPostgres<Input, S extends State<unknown>, Operation>(
@@ -30,7 +33,7 @@ export function toPostgres(query: unknown, source: unknown): unknown {
   const plan = readPlan(query);
 
   if (!plan) {
-    throw new TypeError('Cannot compile pipeline to Postgres: Expected a prepared pipeline.');
+    throw new PostgresCompilationError({ reason: 'Expected a prepared pipeline.' });
   }
 
   return (...options: unknown[]) => compilePostgres(plan.stages, plan.operation, source, options);

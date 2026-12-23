@@ -1,9 +1,9 @@
 import type { Operation, Stage } from './parse.js';
 
-/** Registered so an optional entry point can read plans from another copy of the package. */
+/** Registered so another package can read plans from another copy of the package. */
 export const planKey: unique symbol = Symbol.for('typed-natural-query.plan.v1');
 
-/** Carried by phantom members only, so optional entry points can infer rows and parameters. */
+/** Carried by phantom members only, so other packages can infer rows and parameters. */
 declare const inferred: unique symbol;
 
 /** Parsed stages exposed to other compilers without making the in-memory runtime depend on them. */

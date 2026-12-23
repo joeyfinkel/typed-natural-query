@@ -1,4 +1,4 @@
-import type { Operation } from '../pipeline/parse.js';
+import type { Operation } from 'typed-natural-query/plan';
 
 /** Scalar domains supported by the Postgres compiler. Numbers bind as double precision. */
 export type PostgresType = 'text' | 'number' | 'boolean';

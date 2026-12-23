@@ -7,15 +7,15 @@ import { gzipSync } from 'node:zlib';
 import { build } from 'vite';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const dist = resolve(root, 'packages/core/dist').replaceAll('\\', '/');
+const packages = resolve(root, 'packages').replaceAll('\\', '/');
 const entryId = 'virtual:bundle-size';
-const core = `export { createQuery, defineQuery } from '${dist}/index.mjs';`;
+const core = `export { createQuery, defineQuery } from '${packages}/core/dist/index.mjs';`;
 const scenarios = [
   ['createQuery and defineQuery', core],
-  ['with toPostgres', `${core}\nexport { toPostgres } from '${dist}/postgres.mjs';`],
+  ['with typed-natural-query-postgres', `${core}\nexport { toPostgres } from '${packages}/postgres/dist/index.mjs';`],
 ];
 
-/** Bundle what an application imports from the built package, including its dependencies. */
+/** Bundle what an application imports from the built packages, including its dependencies. */
 async function measure(source) {
   const result = await build({
     configFile: false,

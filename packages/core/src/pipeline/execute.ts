@@ -227,8 +227,12 @@ function evaluate(value: Value, row: object, parameters: ReadonlyMap<string, unk
   return value.kind === 'parameter' ? parameters.get(value.name) : value.kind === 'literal' ? value.value : Reflect.get(row, value.name);
 }
 
-/** Validate and snapshot only referenced own values, once per execution. */
-export function parameters(stages: readonly Stage[], args: unknown[]) {
+/**
+ * Validate and snapshot only referenced own values, once per execution.
+ * @param stages - Stages whose parameters determine the required namespaces.
+ * @param args - Execution arguments after the collection: none, or one namespaced options object.
+ */
+export function resolveParameters(stages: readonly Stage[], args: unknown[]) {
   const needed = requirements(stages);
   const count = needed.select.size + needed.where.size;
 
@@ -441,7 +445,7 @@ export function executePipeline(
   read: () => readonly object[],
   subject: string,
 ) {
-  const values = parameters(stages, args);
+  const values = resolveParameters(stages, args);
   let rows: readonly object[] = read();
   let grouped: Grouped | undefined;
 
