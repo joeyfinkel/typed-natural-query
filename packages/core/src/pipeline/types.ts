@@ -6,6 +6,8 @@ import type { Identifier, Lex } from './syntax.js';
 
 import type { Operation } from './parse.js';
 
+import type { Planned } from './plan.js';
+
 import type { Show } from '../types/utils.js';
 
 import type { NormalizeNumber } from '../types/number-text.js';
@@ -514,7 +516,7 @@ type Filter<Row, Text extends string> =
         : Record<ParameterName<Name>, FilterValue<Row[Identifier<Key>], Operator>>
       : object
     : object;
-type State<
+export type State<
   Row,
   Select = object,
   Where = object,
@@ -1212,14 +1214,14 @@ type WithoutOptions<S extends State<unknown>, Text extends string> = [Parse<S, T
     : never;
 type Exact<Given, Expected> = Given & Record<Exclude<keyof Given, keyof Expected>, never>;
 type WhereOptions<Where> = keyof Where extends never ? object : object extends Where ? { where?: Where } : { where: Where };
-type Options<S extends State<unknown>, Values> = (keyof S['select'] extends never
+export type Options<S extends State<unknown>, Values> = (keyof S['select'] extends never
   ? object
   : { select: Exact<Values, S['select']> & S['select'] }) &
   WhereOptions<Output<S['where'], Values>>;
 type CheckedOptions<Given, S extends State<unknown>, Values> = Exact<Given, Options<S, Values>> &
   Options<S, Values> &
   (Given extends { where: infer Where } ? { where: Exact<Where, Output<S['where'], Values>> } : object);
-type Arguments<S extends State<unknown>, Bound extends boolean, Source, Values, Given> = [
+export type Arguments<S extends State<unknown>, Bound extends boolean, Source, Values, Given> = [
   ...source: Bound extends true ? [] : [source: Source],
   ...options: keyof S['select'] | keyof S['where'] extends never
     ? []
@@ -1274,7 +1276,7 @@ type ResolvedRow<S extends State<unknown>, Values, Given> = S extends { history:
 type Rows<S extends State<unknown>, Source, Values, Given> = S['projected'] extends true
   ? Show<Output<ResolvedRow<S, Values, Given>, Values>>[]
   : Show<CollectionItem<Source> & ResolvedRow<S, Values, Given>>[];
-type Result<Operation, S extends State<unknown>, Source, Values, Given = object> = Operation extends 'any' | 'none'
+export type Result<Operation, S extends State<unknown>, Source, Values, Given = object> = Operation extends 'any' | 'none'
   ? boolean
   : Operation extends 'first'
     ? Rows<S, Source, Values, Given> extends readonly (infer Row)[]
@@ -1300,7 +1302,8 @@ type Terminal<Input, S extends State<unknown>, Bound extends boolean, Operation,
   Operation,
   BoundSource
 > &
-  Runner<Input, S, Bound, Operation, BoundSource>;
+  Runner<Input, S, Bound, Operation, BoundSource> &
+  Planned<Input, S, Operation>;
 
 type Prepared<Input, S extends State<unknown>, Bound extends boolean, Source> = S extends { terminal: true }
   ? Terminal<Input, S, Bound, S['operation'], Source>
@@ -1312,6 +1315,7 @@ export interface Pipeline<
   Bound extends boolean = false,
   BoundSource = readonly Input[],
 > extends Runner<Input, S, Bound, S['operation'], BoundSource>,
+    Planned<Input, S, S['operation']>,
     Execute<Input, S, Bound, S['operation'], BoundSource> {
   <const Text extends string>(text: CheckedText<S, Text>): Prepared<Input, Parse<S, Text>, Bound, BoundSource>;
   build<const Text extends string>(text: CheckedText<S, Text>): Prepared<Input, Parse<S, Text>, Bound, BoundSource>;

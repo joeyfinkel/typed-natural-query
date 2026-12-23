@@ -12,6 +12,8 @@ import { compileStages, type CompiledStage, type Predicates } from './compile.js
 
 import { parsePipeline, type Operation, type ParsedPipeline, type Stage } from './parse.js';
 
+import { planKey } from './plan.js';
+
 import { syntax } from './tokenize.js';
 
 import { pipelineHeader, type PipelineSubject } from './header.js';
@@ -133,6 +135,18 @@ class PipelinePlan {
   }
 }
 
+/** Flattens stages only when another compiler asks, because every prepared callable carries one of these. */
+class PlanView {
+  constructor(
+    private readonly plan: PipelinePlan,
+    readonly operation: Operation,
+  ) {}
+
+  get stages() {
+    return this.plan.stages();
+  }
+}
+
 /** Owns execution and adapts immutable state to the public callable and fluent surfaces. */
 class PipelineBinding {
   constructor(
@@ -216,6 +230,7 @@ class PipelineBinding {
       };
 
       Object.defineProperty(execute, 'run', { value: execute });
+      this.exposePlan(execute);
 
       return Object.freeze(execute);
     }
@@ -262,7 +277,13 @@ class PipelineBinding {
       none: { value: () => this.terminal('none') },
     });
 
+    this.exposePlan(callable);
+
     return Object.freeze(callable);
+  }
+
+  private exposePlan(callable: object, operation: Operation = this.plan.operation()) {
+    Object.defineProperty(callable, planKey, { value: new PlanView(this.plan, operation) });
   }
 
   private appendClause(keyword: string, body: unknown) {
@@ -308,6 +329,7 @@ class PipelineBinding {
   private terminal(operation: Operation) {
     const execute = (...args: unknown[]) => this.execute(args, operation);
     Object.defineProperty(execute, 'run', { value: execute });
+    this.exposePlan(execute, operation);
 
     return Object.freeze(execute);
   }

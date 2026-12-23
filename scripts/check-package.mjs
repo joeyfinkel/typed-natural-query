@@ -69,6 +69,7 @@ async function main() {
       `
 import {createQuery, defineQuery, type QueryDefinition} from 'typed-natural-query';
 import {createQueryDevtools} from 'typed-natural-query/devtools';
+import {toPostgres, type PostgresStatement} from 'typed-natural-query/postgres';
 import {z} from 'zod';
 interface Part {id: number; archived: boolean; kind: 'web' | 'backend'}
 const parts: Part[] = [];
@@ -99,6 +100,10 @@ const configuredPipelineRows: {id: number}[] = createQuery({ collection: parts }
 const predicates = {open: (part: Part) => !part.archived};
 createQuery({ collection: parts, extras: predicates, grammar: 'natural' })('where open');
 createQuery({ collection: parts, extras: {open: part => !part.archived}, grammar: 'natural' })('where open');
+const partsTable = {table: 'parts', columns: {id: 'number', archived: 'boolean', kind: 'text'}} as const;
+const statement: PostgresStatement<{id: number}[]> = toPostgres(defineQuery<Part>()().where('id > $minimum').select('id'), partsTable)({where: {minimum: 0}});
+// @ts-expect-error compiling requires the same execution values as running
+toPostgres(defineQuery<Part>()().where('id > $minimum'), partsTable)();
 // @ts-expect-error dependent projection values remain checked in generated declarations
 pipeline(parts, {select: {label: 'app'}, where: {expected: 1}});
 // @ts-expect-error projections remove original vocabulary in generated declarations
@@ -152,6 +157,7 @@ import assert from 'node:assert/strict';
 import {createQuery, defineQuery, QueryParameterError} from 'typed-natural-query';
 import * as publicApi from 'typed-natural-query';
 import {createQueryDevtools} from 'typed-natural-query/devtools';
+import {toPostgres} from 'typed-natural-query/postgres';
 import {z} from 'zod';
 assert.equal('QueryDefinition' in publicApi, false);
 const parts = [{id: 1, archived: false}];
@@ -168,6 +174,8 @@ assert.deepEqual(createQuery({collection: [{k: 'a'}, {k: 'b'}, {k: 'a'}]})('grou
 assert.deepEqual(createQuery({collection: [{k: 'a', n: 1}, {k: 'a', n: null}, {k: 'a', n: 4}]})('group by k select sum(n) as total, avg(n) as mean, max(n) as high'), [{total: 5, mean: 2.5, high: 4}]);
 assert.deepEqual(pipeline.select('id, $label as label').where('label = $expected')({select: {label: 'app'}, where: {expected: 'app'}}), [{id: 1, label: 'app'}]);
 assert.deepEqual(createQuery({ sources: {part: parts} })('parts select id'), [{id: 1}]);
+assert.deepEqual(toPostgres(pipeline.where('id > $minimum').select('id'), {table: 'parts', columns: {id: 'number', archived: 'boolean'}})({where: {minimum: 0}}).params, [0]);
+assert.equal('toPostgres' in pipeline, false);
 const registry = createQuery({sources: {part: parts}});
 assert.equal(registry('first part where id > $id', {where: {id: 0}}), parts[0]);
 assert.equal(registry.parts('first part where id > $id', {where: {id: 0}}), parts[0]);

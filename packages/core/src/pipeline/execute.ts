@@ -228,7 +228,7 @@ function evaluate(value: Value, row: object, parameters: ReadonlyMap<string, unk
 }
 
 /** Validate and snapshot only referenced own values, once per execution. */
-function parameters(stages: readonly Stage[], args: unknown[]) {
+export function parameters(stages: readonly Stage[], args: unknown[]) {
   const needed = requirements(stages);
   const count = needed.select.size + needed.where.size;
 
