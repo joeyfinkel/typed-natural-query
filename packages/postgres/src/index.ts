@@ -8,7 +8,7 @@ import type { PostgresSource, PostgresStatement } from './types.js';
 
 export { PostgresCompilationError, PostgresSourceError } from './errors.js';
 
-export type { PostgresSource, PostgresStatement, PostgresType } from './types.js';
+export type { PostgresParameter, PostgresSource, PostgresStatement, PostgresType } from './types.js';
 
 /** Binds the same namespaced values the pipeline requires in memory, and returns the statement for them. */
 export interface PostgresCompiler<Input, S extends State<unknown>, Operation> {

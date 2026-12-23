@@ -2,14 +2,14 @@ import { resolveParameters, type Filter, type Operation, type Stage, type Value 
 
 import { PostgresCompilationError, PostgresSourceError } from './errors.js';
 
-import type { PostgresType } from './types.js';
+import type { PostgresParameter, PostgresType } from './types.js';
 
 interface Expression {
   text: string;
   type: PostgresType | null;
 }
 
-const casts = { text: 'text', number: 'double precision', boolean: 'boolean' } as const;
+type Scalar = string | number | boolean;
 
 function fail(reason: string): never {
   throw new PostgresCompilationError({ reason });
@@ -29,6 +29,23 @@ function identifier(value: string) {
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isScalar(value: unknown): value is Scalar {
+  return typeof value === 'string' || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value));
+}
+
+function scalarType(value: Scalar): PostgresType {
+  return typeof value === 'string' ? 'text' : typeof value === 'number' ? 'number' : 'boolean';
+}
+
+/** Safe integers bind as bigint because a double precision operand stops Postgres from using an integer column's index. */
+function castFor(type: PostgresType, values: readonly Scalar[]) {
+  if (type !== 'number') {
+    return type;
+  }
+
+  return values.every(Number.isSafeInteger) ? 'bigint' : 'double precision';
 }
 
 /** Compile the existing parsed plan without reading a collection or evaluating any predicate. */
@@ -67,7 +84,7 @@ export function compilePostgres(stages: readonly Stage[], operation: Operation, 
   }
 
   const values = resolveParameters(stages, args);
-  const params: (string | number | boolean | null)[] = [];
+  const params: PostgresParameter[] = [];
   let text = `SELECT ${[...fields.keys()].map(identifier).join(', ')} FROM ${relation}`;
   let ordered = false;
   let order = '';
@@ -79,24 +96,30 @@ export function compilePostgres(stages: readonly Stage[], operation: Operation, 
       rejectSource('The pipeline reads this field, but it is not declared.', name);
     }
 
-    return { text: identifier(name), type };
+    // Postgres types a projected NULL as text, so repeat the untyped literal instead of reading the column.
+    return { text: type === null ? 'NULL' : identifier(name), type };
   }
 
-  function bind(value: unknown, expected?: PostgresType | null): Expression {
+  function sortKey(name: string) {
+    field(name);
+
+    return identifier(name);
+  }
+
+  function scalar(value: unknown, expected?: PostgresType | null): Scalar | null {
     if (value === undefined) {
       fail('Postgres has no undefined value; use null or omit an optional filter.');
     }
 
     if (value === null) {
-      return { text: 'NULL', type: null };
+      return null;
     }
 
-    const type =
-      typeof value === 'string' ? 'text' : typeof value === 'number' ? 'number' : typeof value === 'boolean' ? 'boolean' : undefined;
-
-    if (!type || (typeof value === 'number' && !Number.isFinite(value))) {
+    if (!isScalar(value)) {
       fail('Only finite numbers, strings, booleans, and null can be bound.');
     }
+
+    const type = scalarType(value);
 
     if (expected !== undefined && expected !== null && expected !== type) {
       fail(`Expected a ${expected} operand, received ${type}.`);
@@ -106,14 +129,39 @@ export function compilePostgres(stages: readonly Stage[], operation: Operation, 
       fail('A null-only expression cannot be compared to a non-null operand.');
     }
 
-    // Narrow again at the boundary so unsupported objects can never enter driver parameters.
-    if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
-      fail('Unsupported parameter value.');
+    return value;
+  }
+
+  function bind(input: unknown, expected?: PostgresType | null): Expression {
+    const value = scalar(input, expected);
+
+    if (value === null) {
+      return { text: 'NULL', type: null };
     }
+
+    const type = scalarType(value);
 
     params.push(value);
 
-    return { text: `$${params.length}::${casts[type]}`, type };
+    return { text: `$${params.length}::${castFor(type, [value])}`, type };
+  }
+
+  /** Bind the whole list as one array, because Postgres limits how many parameters a statement can have. */
+  function membership(left: Expression, list: readonly unknown[]) {
+    const items = list.map((item) => scalar(item, left.type));
+    const present = items.filter((item) => item !== null);
+    const alternatives: string[] = [];
+
+    if (present.length > 0 && left.type !== null) {
+      params.push(Object.freeze(present));
+      alternatives.push(`${left.text} = ANY($${params.length}::${castFor(left.type, present)}[])`);
+    }
+
+    if (present.length < items.length) {
+      alternatives.push(`${left.text} IS NULL`);
+    }
+
+    return alternatives.length === 0 ? 'FALSE' : `(${alternatives.join(' OR ')})`;
   }
 
   function expression(value: Value): Expression {
@@ -126,11 +174,15 @@ export function compilePostgres(stages: readonly Stage[], operation: Operation, 
     }
 
     if (value.kind === 'coalesce') {
-      const arguments_ = value.values.map(expression);
-      const types = new Set(arguments_.map((argument) => argument.type).filter((type) => type !== null));
+      const arguments_ = value.values.map(expression).filter((argument) => argument.type !== null);
+      const types = new Set(arguments_.map((argument) => argument.type));
 
       if (types.size > 1) {
         fail('coalesce arguments must have the same Postgres scalar domain.');
+      }
+
+      if (arguments_.length === 0) {
+        return { text: 'NULL', type: null };
       }
 
       return { text: `COALESCE(${arguments_.map((argument) => argument.text).join(', ')})`, type: [...types][0] ?? null };
@@ -164,9 +216,7 @@ export function compilePostgres(stages: readonly Stage[], operation: Operation, 
         fail('Membership requires a list parameter.');
       }
 
-      return right.length === 0
-        ? 'FALSE'
-        : `(${right.map((item: unknown) => `${left.text} IS NOT DISTINCT FROM ${bind(item, left.type).text}`).join(' OR ')})`;
+      return membership(left, right);
     }
 
     if (condition.operator === '>' && left.type !== 'number') {
@@ -175,7 +225,12 @@ export function compilePostgres(stages: readonly Stage[], operation: Operation, 
 
     const operand = bind(right, left.type);
 
-    return `${left.text} ${condition.operator === '=' ? 'IS NOT DISTINCT FROM' : '>'} ${operand.text}`;
+    // IS NOT DISTINCT FROM would cover both cases, but it cannot use an index on a nullable column.
+    if (condition.operator === '=' && operand.type === null) {
+      return `${left.text} IS NULL`;
+    }
+
+    return `${left.text} ${condition.operator} ${operand.text}`;
   }
 
   for (const stage of stages) {
@@ -196,7 +251,8 @@ export function compilePostgres(stages: readonly Stage[], operation: Operation, 
       text = `SELECT ${selections.map((selected) => `${selected.value.text} AS ${identifier(selected.name)}`).join(', ')} FROM (${text}) AS q`;
       fields = new Map(selections.map((selected) => [selected.name, selected.value.type]));
     } else if (stage.kind === 'order') {
-      order = ` ORDER BY ${stage.keys.map((key) => `${field(key.field).text} ${key.direction.toUpperCase()} NULLS ${key.nulls.toUpperCase()}`).join(', ')}`;
+      // Sort by name: Postgres rejects a constant such as the NULL that field() returns for a null-only column.
+      order = ` ORDER BY ${stage.keys.map((key) => `${sortKey(key.field)} ${key.direction.toUpperCase()} NULLS ${key.nulls.toUpperCase()}`).join(', ')}`;
       ordered = true;
     } else {
       text = `SELECT * FROM (${text}) AS q WHERE ${filter(stage)}`;

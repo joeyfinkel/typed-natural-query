@@ -112,6 +112,82 @@ it('supports null-safe equality, membership, empty lists and optional membership
   expect(await execute(toPostgres(definition.where('id in $ids?'), source)())).toHaveLength(3);
 });
 
+it('uses indexes for equality, range and membership filters, including on nullable columns', async () => {
+  interface Entry {
+    id: number;
+    code: number | null;
+    name: string | null;
+  }
+
+  await db.exec(`
+    CREATE TABLE entries (id integer PRIMARY KEY, code integer UNIQUE, name text UNIQUE);
+    INSERT INTO entries SELECT i, i, 'n' || i FROM generate_series(1, 20000) i;
+    INSERT INTO entries VALUES (20001, NULL, NULL);
+    ANALYZE entries;
+  `);
+  const entries = defineQuery<Entry>()();
+  const entrySource = { table: 'entries', columns: { id: 'number', code: 'number', name: 'text' } } as const;
+  const cases = [
+    { statement: toPostgres(entries.where('id = $id').select('id'), entrySource)({ where: { id: 5 } }), ids: [5] },
+    { statement: toPostgres(entries.where('id > $id').select('id'), entrySource)({ where: { id: 19999 } }), ids: [20000, 20001] },
+    { statement: toPostgres(entries.where('id in $ids').select('id'), entrySource)({ where: { ids: [1, 2] } }), ids: [1, 2] },
+    { statement: toPostgres(entries.where('code = $code').select('id'), entrySource)({ where: { code: 5 } }), ids: [5] },
+    { statement: toPostgres(entries.where('code = null').select('id'), entrySource)(), ids: [20001] },
+    { statement: toPostgres(entries.where('code in $codes').select('id'), entrySource)({ where: { codes: [null, 7] } }), ids: [7, 20001] },
+    { statement: toPostgres(entries.where('name = $name').select('id'), entrySource)({ where: { name: 'n5' } }), ids: [5] },
+  ];
+
+  for (const { statement, ids } of cases) {
+    const plan = await db.query<{ 'QUERY PLAN': string }>(`EXPLAIN ${statement.text}`, [...statement.params]);
+    const lines = plan.rows.map((row) => row['QUERY PLAN']).join('\n');
+
+    expect(lines, statement.text).toContain('Index Cond');
+    expect(lines, statement.text).not.toContain('Seq Scan');
+    expect((await execute(statement)).map((row) => row.id).toSorted((a, b) => a - b)).toEqual(ids);
+  }
+});
+
+it('keeps fractional operands exact against integer columns', async () => {
+  const above = toPostgres(definition.where('id > $minimum').select('id').orderBy('id'), source);
+  const members = toPostgres(definition.where('id in $ids').select('id'), source);
+
+  expect(await execute(above({ where: { minimum: 1.5 } }))).toEqual([{ id: 2 }, { id: 3 }]);
+  expect(await execute(toPostgres(definition.where('id = $id'), source)({ where: { id: 1.5 } }))).toEqual([]);
+  expect(await execute(members({ where: { ids: [1.5, 2] } }))).toEqual([{ id: 2 }]);
+  expect(await execute(toPostgres(definition.where('id > $minimum'), source)({ where: { minimum: 1e300 } }))).toEqual([]);
+});
+
+it('binds a membership list of any length and content as one parameter', async () => {
+  const ids = Array.from({ length: 70_000 }, (_, index) => index + 2);
+  const statement = toPostgres(definition.where('id in $ids').select('id').orderBy('id'), source)({ where: { ids } });
+
+  expect(statement.params).toHaveLength(1);
+  expect(await execute(statement)).toEqual([{ id: 2 }, { id: 3 }]);
+
+  const titles = ['NULL', '', 'a,b', '{x}', 'say "hi"', 'back\\slash', "'); DROP TABLE todos; --"];
+
+  await db.exec('CREATE TABLE titles (title text)');
+  await db.query('INSERT INTO titles SELECT unnest($1::text[])', [[...titles, 'other', null]]);
+  const named = defineQuery<{ title: string | null }>()();
+  const matched = toPostgres(named.where('title in $titles'), { table: 'titles', columns: { title: 'text' } })({ where: { titles } });
+
+  expect((await execute(matched)).map((row) => row.title)).toEqual(titles);
+  expect(await execute(toPostgres(definition.where('done in $states').select('id'), source)({ where: { states: [true] } }))).toEqual([
+    { id: 3 },
+  ]);
+});
+
+it('keeps null-only expressions untyped through nesting and projection', async () => {
+  const nested = definition.where('id = 1').select('coalesce(coalesce($a, $b), id) as value');
+  const projected = definition.where('id = 1').select('id, null as empty').select('empty, coalesce(empty, id) as value');
+  // @ts-expect-error Sort keys must be sortable, but runtime callers can still sort by a null-only column.
+  const sorted = definition.select('id, null as empty').where('empty = null').orderBy('empty, id');
+
+  expect(await execute(toPostgres(nested, source)({ select: { a: null, b: null } }))).toEqual([{ value: 1 }]);
+  expect(await execute(toPostgres(projected, source)())).toEqual([{ empty: null, value: 1 }]);
+  expect(await execute(toPostgres(sorted, source)())).toEqual([1, 2, 3].map((id) => ({ id, empty: null })));
+});
+
 it('executes first, any and none in SQL, including string terminals', async () => {
   const first = toPostgres(definition.select('id').orderBy('id desc').first(), source)();
   const any = toPostgres(definition.where('done = false').any(), source)();
@@ -172,6 +248,9 @@ it('reports failures as typed members of the query error family', () => {
   expect(capture(() => toPostgres(definition.where('id > $minimum'), source)({ where: { minimum: NaN } }))).toBeInstanceOf(
     QueryParameterError,
   );
+  // The source mapping is checked before the options.
+  // @ts-expect-error The options are missing.
+  expect(capture(() => toPostgres(definition.where('id > $minimum'), { ...source, table: '' })())).toBeInstanceOf(PostgresSourceError);
 });
 
 it('reuses one compiled query with different execution values', () => {
@@ -179,9 +258,9 @@ it('reuses one compiled query with different execution values', () => {
   const one = compile({ where: { ids: [1] } });
   const two = compile({ where: { ids: [2, 3] } });
 
-  expect(one.params).toEqual([1]);
-  expect(two.params).toEqual([2, 3]);
-  expect(two.text).not.toBe(one.text);
+  expect(one.params).toEqual([[1]]);
+  expect(two.params).toEqual([[2, 3]]);
+  expect(two.text).toBe(one.text);
 });
 
 it('compiles bound, registered and terminal queries, and rejects values that are not prepared pipelines', () => {
